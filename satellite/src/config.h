@@ -5,7 +5,7 @@
 #pragma once
 
 // --- Pico 2 W pins, matching the Studio wiring ---------------------------------------------------
-// I2C0 (core 0): MPU-6050, both INA219s, ADS1115, rear BH1750, OLED
+// I2C0 (core 0): MPU-6050, ADS1115, rear BH1750, OLED
 #define PIN_SDA0 0
 #define PIN_SCL0 1
 // I2C1 (core 1): AS5600, the two front BH1750s
@@ -18,11 +18,12 @@
 #define PIN_EN 5
 #define PIN_NFT 6 // low means the driver found a fault
 #define PIN_MPU_INT 15 // wired, not used yet: the gyro is polled
+// Wing servos (MG90S): both on PWM slice 6, which the motor does not use. Their 5 V comes from the converter, not the Pico
+#define PIN_SERVO_RIGHT 12
+#define PIN_SERVO_LEFT 13
 
 // --- I2C addresses ---------------------------------------------------------------------------------
 #define ADDR_MPU 0x68
-#define ADDR_INA_RIGHT 0x40
-#define ADDR_INA_LEFT 0x41 // A0 bridged
 #define ADDR_ADS 0x48
 #define ADDR_BH_REAR 0x23
 #define ADDR_OLED 0x3C
@@ -55,7 +56,6 @@
 #define VBAT_DIVIDER (122.0f / 22.0f) // 100k over 22k
 #define VBAT_CUTOFF 9.9f   // 3.3 V per cell
 #define VBAT_PRESENT 5.0f  // under this there is no battery, only USB
-#define INA_SHUNT_OHMS 0.1f
 
 // --- Satellite. ASSUMED: from the CAD and the simulator -------------------------------------------
 #define BODY_INERTIA 1.24e-3f
@@ -73,3 +73,22 @@
 #define BLEED_RATE 20.0f       // rad/s^2, top speed for slowing the wheel against bearing friction
 #define DARK_LUX 80.0f         // ASSUMED: below this on every sensor there is no sun
 #define AUTO_POINT 0           // 1 starts pointing by itself at power-on, with no laptop attached
+
+// --- Solar wings ------------------------------------------------------------------------------------
+// Each wing's two cells are in parallel across a 47 ohm load. The ADS1115 reads the load's voltage through a 10k guard:
+// right wing on A1, left wing on A3 (A0 is the battery). Power is V squared over the load.
+#define WING_LOAD_OHMS 47.0f
+#define SERVO_HZ 50
+#define SERVO_CENTER_US 1500.0f   // ASSUMED: wing flat, as in the CAD. Check with `wing r 0`
+#define SERVO_US_PER_DEG 10.0f    // ASSUMED: MG90S, about 900 us per 90 degrees. Check with `wing r 45`
+#define WING_RIGHT_SIGN 1.0f      // flip so that positive turns each wing's cells upward
+#define WING_LEFT_SIGN -1.0f      // the left servo is mirrored
+#define WING_LIMIT_DEG 85.0f      // short of the servo's end stops, so it never stalls against them
+#define WING_PERIOD_S 0.4f        // one tracking step per period
+#define WING_SETTLE_S 0.25f       // ASSUMED: MG90S moves 12 degrees in about 0.1 s unloaded, so 0.25 s is generous
+#define WING_SWEEP_STEP_DEG 15.0f // start-up sweep: about 5 s across the whole range
+#define WING_START_STEP_DEG 6.0f
+#define WING_MIN_STEP_DEG 1.0f
+#define WING_MAX_STEP_DEG 12.0f
+#define WING_DARK_UW 5.0f         // ASSUMED: about 0.3 mA into 47 ohm. Set it above the room with the bulb off
+#define WING_NOISE 0.01f          // changes under 1 % count as no change

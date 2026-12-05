@@ -1,7 +1,8 @@
 // Sun-pointing satellite. AI-written, see README.md.
 //
 // Core 1 runs the motor (motor.c). Core 0, here, runs a 100 Hz loop: read the gyro, work out where the
-// sun is, ask the motor for a wheel speed, send a strip of the eyes, and answer the USB serial port.
+// sun is, ask the motor for a wheel speed, turn the solar wings toward the light, send a strip of the eyes,
+// and answer the USB serial port.
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,6 +15,8 @@
 #include "pico/stdlib.h"
 #include "pointing.h"
 #include "sensors.h"
+#include "servos.h"
+#include "wings.h"
 
 #define RPM_TO_RAD (TWO_PI_F / 60.0f)
 #define RAD_TO_RPM (60.0f / TWO_PI_F)
@@ -25,6 +28,8 @@
 typedef enum { MODE_IDLE, MODE_WHEEL, MODE_POINT } run_mode_t;
 
 static pointing_t point;
+static wing_t wing_right, wing_left;
+static bool servos_live[2]; // pulses going out, so the servo holds its angle
 static run_mode_t mode = MODE_IDLE;
 static float manual_target = 0.0f; // rad/s
 static bool logging = false;
@@ -55,6 +60,14 @@ static void stop(void) {
     manual_target = 0.0f;
     motor.target = 0.0f;
     motor.want_run = false;
+    wing_stop(&wing_right); // the wings hold where they are
+    wing_stop(&wing_left);
+}
+
+static void start_wings(void) {
+    wing_start(&wing_right);
+    wing_start(&wing_left);
+    servos_live[0] = servos_live[1] = true;
 }
 
 static void start_pointing(void) {
@@ -62,6 +75,7 @@ static void start_pointing(void) {
     pointing_reset(&point, motor.state == MOTOR_RUN ? motor.speed * WHEEL_SIGN : 0.0f);
     motor.want_run = true;
     mode = MODE_POINT;
+    start_wings();
 }
 
 static const char *state_names[] = {"off", "aligning", "running", "fault"};
@@ -69,6 +83,7 @@ static const char *fault_names[] = {"none",    "no encoder", "no magnet", "rotor
                                     "driver",  "overspeed",  "stall",     "main loop stopped"};
 static const char *mode_names[] = {"idle", "wheel", "point"};
 static const char *point_names[] = {"search", "turn", "locked", "unloading"};
+static const char *wing_names[] = {"holding", "tracking", "dark", "sweeping"};
 
 static void print_status(void) {
     printf("mode %s, pointing %s, motor %s, fault: %s\n", mode_names[mode], point_names[point.state],
@@ -76,14 +91,18 @@ static void print_status(void) {
     printf("sun error %.1f deg, gyro %.3f rad/s, wheel %.0f rpm (asked %.0f)\n", point.sun.error * RAD_TO_DEG,
            sensors.gyro * GYRO_SIGN, motor.speed * RAD_TO_RPM, motor.target * RAD_TO_RPM);
     printf("light left %.0f right %.0f rear %.0f lux\n", motor.lux_left, motor.lux_right, sensors.lux_rear);
-    printf("battery %.2f V, panels left %.1f right %.1f mW\n", battery_volts(), sensors.panel_left_mw,
-           sensors.panel_right_mw);
+    printf("battery %.2f V\n", battery_volts());
+    printf("wing right %.2f mV (%.0f uW) at %.0f deg, %s, range %.3f V%s\n", sensors.wing_right_mv,
+           sensors.wing_right_uw, wing_right.angle_deg, servos_live[0] ? wing_names[wing_right.state] : "limp",
+           sensors.wing_right_range, sensors.wing_right_clipped ? ", CLIPPED" : "");
+    printf("wing left  %.2f mV (%.0f uW) at %.0f deg, %s, range %.3f V%s\n", sensors.wing_left_mv,
+           sensors.wing_left_uw, wing_left.angle_deg, servos_live[1] ? wing_names[wing_left.state] : "limp",
+           sensors.wing_left_range, sensors.wing_left_clipped ? ", CLIPPED" : "");
     printf("alignment: %d pole pairs, direction %d\n", motor.pole_pairs_seen, motor.direction);
     printf("motor loop: worst %lu us of %d, %lu late\n", (unsigned long)motor.worst_tick_us, FOC_PERIOD_US,
            (unsigned long)motor.overruns);
-    printf("seen: gyro %d rear %d left %d right %d panelL %d panelR %d adc %d oled %d\n", sensors.gyro_ok,
-           sensors.rear_ok, motor.left_ok, motor.right_ok, sensors.panel_left_ok, sensors.panel_right_ok,
-           sensors.battery_ok, sensors.oled_ok);
+    printf("seen: gyro %d rear %d left %d right %d adc %d oled %d\n", sensors.gyro_ok, sensors.rear_ok,
+           motor.left_ok, motor.right_ok, sensors.adc_ok, sensors.oled_ok);
 }
 
 // Named numbers the `set` command can change without a rebuild. Lost at power-off.
@@ -93,7 +112,9 @@ static struct {
 } settings[] = {
     {"kp_angle", &point.cfg.kp_angle}, {"kp_rate", &point.cfg.kp_rate},     {"ki_rate", &point.cfg.ki_rate},
     {"max_rate", &point.cfg.max_rate}, {"search", &point.cfg.search_rate},  {"bleed", &point.cfg.bleed_rate},
-    {"dark", &point.cfg.dark_lux},
+    {"dark", &point.cfg.dark_lux},     {"wing_dark", &wing_right.cfg.dark_uw},
+    {"wing_noise", &wing_right.cfg.noise}, {"wing_period", &wing_right.cfg.period_s},
+    {"wing_settle", &wing_right.cfg.settle_s},
 };
 
 static void set_value(const char *name, const char *text) {
@@ -129,12 +150,28 @@ static void run_command(char *line) {
             manual_target = rpm * RPM_TO_RAD;
             motor.want_run = true;
         }
+    } else if (!strcmp(word, "wings") && arg && !strcmp(arg, "on")) {
+        start_wings();
+        printf("wings tracking\n");
+    } else if (!strcmp(word, "wings") && arg && !strcmp(arg, "off")) {
+        wing_stop(&wing_right);
+        wing_stop(&wing_left);
+        servos_live[0] = servos_live[1] = false;
+        servo_off(SERVO_RIGHT);
+        servo_off(SERVO_LEFT);
+        printf("wing servos limp\n");
+    } else if (!strcmp(word, "wing") && arg && arg2 && (arg[0] == 'r' || arg[0] == 'l')) {
+        int side = arg[0] == 'l';
+        wing_hold(side ? &wing_left : &wing_right, strtof(arg2, NULL));
+        servos_live[side] = true;
+        printf("%s wing held at %.0f deg\n", side ? "left" : "right",
+               side ? wing_left.angle_deg : wing_right.angle_deg);
     } else if (!strcmp(word, "clear")) {
         stop();
         motor.clear_fault = true;
     } else if (!strcmp(word, "log")) {
         logging = arg && !strcmp(arg, "on");
-        if (logging) printf("ms,mode,sun_deg,gyro,wheel_rpm,cmd_rpm,left,right,rear,pl_mw,pr_mw,vbat\n");
+        if (logging) printf("ms,mode,sun_deg,gyro,wheel_rpm,cmd_rpm,left,right,rear,wr_uw,wl_uw,wr_deg,wl_deg,vbat\n");
     } else if (!strcmp(word, "calgyro")) {
         if (mode != MODE_IDLE) {
             printf("refused: stop first, this takes a second and keep it still\n"); // the motor would trip
@@ -145,7 +182,8 @@ static void run_command(char *line) {
     } else if (!strcmp(word, "set")) {
         set_value(arg, arg2);
     } else {
-        printf("commands: status, point, wheel <rpm>, stop, clear, log on|off, calgyro, set <name> <value>\n");
+        printf("commands: status, point, wheel <rpm>, stop, wings on|off, wing r|l <deg>, clear, log on|off, "
+               "calgyro, set <name> <value>\n");
     }
 }
 
@@ -196,6 +234,16 @@ static void control_step(void) {
     if (motor.state == MOTOR_FAULT && mode != MODE_IDLE) stop();
 }
 
+static void wings_step(void) {
+    // `set wing_*` changes the right wing's numbers; the left one follows
+    wing_left.cfg = wing_right.cfg;
+
+    float r = wing_step(&wing_right, sensors.wing_right_uw, 1.0f / POINT_HZ);
+    float l = wing_step(&wing_left, sensors.wing_left_uw, 1.0f / POINT_HZ);
+    if (servos_live[0]) servo_set(SERVO_RIGHT, r);
+    if (servos_live[1]) servo_set(SERVO_LEFT, l);
+}
+
 static mood_t choose_mood(void) {
     if (motor.state == MOTOR_FAULT) return MOOD_FAULT;
     if (low_battery) return MOOD_TIRED;
@@ -205,10 +253,10 @@ static mood_t choose_mood(void) {
 }
 
 static void log_line(uint32_t ms) {
-    printf("%lu,%d,%.2f,%.4f,%.0f,%.0f,%.0f,%.0f,%.0f,%.1f,%.1f,%.2f\n", (unsigned long)ms, mode,
+    printf("%lu,%d,%.2f,%.4f,%.0f,%.0f,%.0f,%.0f,%.0f,%.1f,%.1f,%.1f,%.1f,%.2f\n", (unsigned long)ms, mode,
            point.sun.error * RAD_TO_DEG, sensors.gyro * GYRO_SIGN, motor.speed * RAD_TO_RPM,
-           motor.target * RAD_TO_RPM, motor.lux_left, motor.lux_right, sensors.lux_rear, sensors.panel_left_mw,
-           sensors.panel_right_mw, battery_volts());
+           motor.target * RAD_TO_RPM, motor.lux_left, motor.lux_right, sensors.lux_rear, sensors.wing_right_uw,
+           sensors.wing_left_uw, wing_right.angle_deg, wing_left.angle_deg, battery_volts());
 }
 
 int main(void) {
@@ -217,6 +265,21 @@ int main(void) {
 
     sensors_init();
     motor_start();
+    servos_init(); // after the motor, so its own PWM slices are already set up
+
+    wing_cfg_t wcfg = {
+        .limit_deg = WING_LIMIT_DEG,
+        .sweep_step_deg = WING_SWEEP_STEP_DEG,
+        .start_step_deg = WING_START_STEP_DEG,
+        .min_step_deg = WING_MIN_STEP_DEG,
+        .max_step_deg = WING_MAX_STEP_DEG,
+        .period_s = WING_PERIOD_S,
+        .settle_s = WING_SETTLE_S,
+        .dark_uw = WING_DARK_UW,
+        .noise = WING_NOISE,
+    };
+    wing_init(&wing_right, &wcfg);
+    wing_init(&wing_left, &wcfg);
 
     pointing_cfg_t cfg = {
         .kp_angle = KP_ANGLE,
@@ -238,13 +301,13 @@ int main(void) {
     for (int page = 0; page < 8; page++) oled_send_page(frame, page);
 
     sensors_calibrate_gyro();
-    sensors_read_power();
+    sensors_read_adc_all();
     print_status();
 
 #if AUTO_POINT
     sleep_ms(2000);
     sensors_read_gyro();
-    sensors_read_power();
+    sensors_read_adc_all();
     start_pointing();
 #endif
 
@@ -258,9 +321,10 @@ int main(void) {
         motor.core0_alive = tick;
         sensors_read_gyro();
         if (tick % 2 == 0) sensors_read_rear();
-        if (tick % 20 == 5) sensors_read_power();
+        sensors_read_adc();
         check_battery();
         control_step();
+        wings_step();
 
         // A strip every tick: a whole frame every 80 ms, 12 frames a second
         if (page == 0) eyes_draw(frame, choose_mood(), point.sun.error / 0.8f, ms);

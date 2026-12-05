@@ -13,6 +13,8 @@ add_executable(satellite
     src/foc_math.c
     src/pointing.c
     src/eyes.c
+    src/servos.c
+    src/wings.c
 )
 
 target_compile_options(satellite PRIVATE -Wall -Wextra)

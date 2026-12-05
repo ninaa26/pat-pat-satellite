@@ -13,7 +13,7 @@ and put it in the prompt log. See "Course notes" before handing any of it in.
 | | Core 1, `motor.c` | Core 0, `main.c` |
 | --- | --- | --- |
 | Rate | 5 kHz motor, 1 kHz wheel speed | 100 Hz |
-| Bus | I2C1: AS5600, two front light sensors | I2C0: gyro, rear light, panels, battery, OLED |
+| Bus | I2C1: AS5600, two front light sensors | I2C0: gyro, rear light, ADS1115 (wings, battery), OLED; PWM to the wing servos |
 | Job | Keep the wheel at the speed asked for | Work out what speed to ask for |
 
 They are on separate cores because a bus can only be used by one core at a time, and the motor must never
@@ -32,6 +32,14 @@ wait for the OLED.
   backs off.
 - **Motor** (`foc_math.c`). Field oriented control, aiming the field 90 electrical degrees ahead of the rotor.
   There is no current sensor, so the current limit is done with voltage.
+- **Solar wings** (`wings.c`). The ADS1115 reads one channel per 100 Hz step: right wing (A1), left wing
+  (A3), and the battery (A0) every tenth step. Each wing is the voltage across its 47 Ω load, on the
+  ADS1115's most sensitive range (±0.256 V), stepping up a range when bright light would clip it. Power is
+  V² / 47 Ω. Each wing starts with a sweep across its whole ±85° in 15° steps (about 5 s), goes to the
+  brightest spot, then steps a few degrees at a time: better keeps going, clearly worse (over 1 %) turns
+  back with a smaller step. It ends up rocking a few degrees round the peak, which costs under 0.5 % of the
+  power. Below `WING_DARK_UW` it holds still, and sweeps again when light comes back. The servos (GP12 right,
+  GP13 left, 50 Hz) stay limp until told an angle, so the wings do not jump at power-on.
 - **At startup** the motor turns its field once to learn its direction and check the pole count, then pulls
   onto zero to learn the angle offset. The wheel twitches for about 3 s. That is normal.
 
@@ -60,8 +68,10 @@ Any serial monitor over USB, for example `screen /dev/tty.usbmodem* 115200`.
 | --- | --- |
 | `status` | Everything: mode, faults, sensors, loop timing |
 | `wheel 300` | Runs the wheel at 300 rpm (needs the battery) |
-| `point` | Starts sun pointing |
-| `stop` | Motor off, the wheel coasts |
+| `point` | Starts sun pointing, and the wings tracking |
+| `stop` | Motor off, the wheel coasts; the wings hold where they are |
+| `wings on` / `wings off` | Wings track the light on their own / servos go limp |
+| `wing r 30` / `wing l -20` | Holds one wing at an angle, 0 is flat |
 | `clear` | Clears a fault |
 | `log on` / `log off` | CSV at 10 Hz, for plots |
 | `calgyro` | Measures gyro drift again, keep it still |
@@ -87,7 +97,12 @@ thing, so a failure points at one cause.
    it needs to stay under 200 us, with `late` near 0.
 6. **Satellite free on its bearing.** `wheel 300`: the body should kick the other way. That is the whole
    principle working.
-7. **`point`** with the bulb off to one side. Try `log on` and plot it.
+7. **Wings, motor off.** Power the servos (5 V), then `wing r 0` and `wing l 0`: both wings should sit flat,
+   as in the CAD. If not, change `SERVO_CENTER_US`. `wing r 45` should tilt the right wing's cells up by 45°.
+   If it goes the other way, flip `WING_RIGHT_SIGN`; if the angle is off, change `SERVO_US_PER_DEG`. The same
+   for `wing l 45` and `WING_LEFT_SIGN`. Then bulb on, `wings on`, and `status`: each wing sweeps for about
+   5 s, then tracks. Check the mV readings rise as a wing faces the bulb.
+8. **`point`** with the bulb off to one side. Try `log on` and plot it.
 
 ## Numbers to measure
 
@@ -96,6 +111,10 @@ All in `src/config.h`, all currently guesses:
 - Motor resistance. Measure phase to phase, divide by 2, set `MOTOR_OHMS`.
 - Pole pairs. Alignment reports it, and a mismatch stops with a clear fault.
 - `DARK_LUX`: set it above what the room reads with the bulb off.
+- `WING_DARK_UW`: read `status` with the bulb off and set it above that (`set wing_dark 20` to try).
+- `WING_NOISE`: watch the wing µW in `status` with everything still. If they jump more than 1 %, raise it
+  (`set wing_noise 0.03`), or the wings will wander. LED bulbs flicker, which shows up here.
+- Servo centre and scale: step 7 of the bring-up.
 - Body and wheel inertia.
 - Whether the bulb saturates the BH1750s. They top out near 54,600 lux. If the sensors sit at that value, the
   angle reads wrong, so move the bulb back.

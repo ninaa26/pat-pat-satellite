@@ -5,7 +5,7 @@ micro servos. There are two Pico Ws:
 
 | Folder | Board | Job |
 | --- | --- | --- |
-| [`satellite/`](satellite/) | Pico 2 W, inside the satellite | Reaction wheel (SimpleFOC Mini + 2204 gimbal motor + AS5600), MPU-6050 gyro, three BH1750 sun sensors, ADS1115, OLED eyes |
+| [`satellite/`](satellite/) | Pico 2 W, inside the satellite | Reaction wheel (SimpleFOC Mini + 2204 gimbal motor + AS5600), MPU-6050 gyro, three BH1750 sun sensors, solar wings on two MG90S servos read by an ADS1115, OLED eyes |
 | `test-stand/` | Pico W, on the test stand | Not written yet |
 
 The CAD, the Studio model and the schematic live in `~/Developer/Active/ece-satellite`, whose `firmware` folder is a
@@ -25,12 +25,8 @@ test/run.sh         # logic tests on the laptop
 Hold BOOTSEL, plug the Pico in, and drag the `.uf2` onto the drive that appears. Bring-up order and serial commands
 are in [`satellite/README.md`](satellite/README.md).
 
-## Known gaps (2026-12-05)
+## Not tested yet
 
-The wiring has moved on from the firmware:
-
-- The INA219s are gone. The solar wings are now read by the ADS1115 on A1 (right wing) and A3 (left wing), through
-  47 ohm loads and 10k guards; the firmware still reads the INA219s and only ADS channel A0 (battery).
-- The two MG90S wing servos are not driven yet (planned on GP12 and GP13).
-
-None of this has run on real hardware yet.
+None of this has run on real hardware. The logic tests (`test/run.sh`) cover the motor maths, sun pointing on a
+model of the satellite, and the wing tracking on a model wing. Servo centre, scale and direction, the wings' dark
+level and noise all need checking on the bench: see the bring-up order in [`satellite/README.md`](satellite/README.md).

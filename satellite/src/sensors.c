@@ -22,19 +22,24 @@
 #define MPU_PWR_MGMT_1 0x6B
 #define MPU_LSB_PER_DPS 131.0f // at +/- 250 deg/s
 
-// INA219: 16 V range, 40 mV shunt range, 12-bit samples, both channels running all the time
-#define INA_CONFIG_REG 0x00
-#define INA_SHUNT_REG 0x01
-#define INA_BUS_REG 0x02
-#define INA_CONFIG 0x019F
-#define INA_SHUNT_V_PER_LSB 10e-6f
-#define INA_BUS_V_PER_LSB 0.004f
-
-// ADS1115: channel A0, +/- 4.096 V, continuous, 128 samples/s, comparator off
+// ADS1115: one conversion at a time, single-shot, 860 samples/s (1.2 ms each), comparator off. Each control step
+// reads the conversion started on the step before and starts the next channel, so the bus never waits on it.
 #define ADS_RESULT_REG 0x00
 #define ADS_CONFIG_REG 0x01
-#define ADS_CONFIG 0x4283
-#define ADS_V_PER_LSB 125e-6f
+#define ADS_START 0x8000
+#define ADS_SINGLE 0x0100
+#define ADS_860SPS 0x00E0
+#define ADS_NO_COMP 0x0003
+#define ADS_MUX(ch) ((uint16_t)((4 + (ch)) << 12)) // single-ended, against GND
+#define ADS_BATTERY_CH 0
+#define ADS_WING_RIGHT_CH 1
+#define ADS_WING_LEFT_CH 3
+// Input ranges: PGA code 1 is +/- 4.096 V; 2..5 are 2.048, 1.024, 0.512 and 0.256 V
+#define ADS_BATTERY_PGA 1
+#define ADS_WING_MOST_SENSITIVE 5
+#define ADS_WING_LEAST_SENSITIVE 2
+#define ADS_UP_RANGE 29000   // over this, use the next bigger range
+#define ADS_DOWN_RANGE 7000  // under this, the next smaller range still fits it with room (x2 is 14000)
 
 #define BH_POWER_ON 0x01
 #define BH_CONTINUOUS_LOW_RES 0x13
@@ -139,21 +144,79 @@ void sensors_read_rear(void) {
     if (sensors.rear_ok) sensors.lux_rear = (float)((b[0] << 8) | b[1]) * BH_LUX_PER_COUNT;
 }
 
-static bool read_panel(uint8_t addr, float *mw) {
-    int16_t shunt, bus;
-    if (!read16(addr, INA_SHUNT_REG, &shunt) || !read16(addr, INA_BUS_REG, &bus)) return false;
-    float shunt_v = (float)shunt * INA_SHUNT_V_PER_LSB;
-    float bus_v = (float)(bus >> 3) * INA_BUS_V_PER_LSB;
-    *mw = (bus_v + shunt_v) * (shunt_v / INA_SHUNT_OHMS) * 1000.0f;
-    return true;
+static float range_volts(int pga) {
+    return 4.096f / (float)(1 << (pga - 1));
 }
 
-void sensors_read_power(void) {
-    sensors.panel_left_ok = read_panel(ADDR_INA_LEFT, &sensors.panel_left_mw);
-    sensors.panel_right_ok = read_panel(ADDR_INA_RIGHT, &sensors.panel_right_mw);
-    int16_t raw;
-    sensors.battery_ok = read16(ADDR_ADS, ADS_RESULT_REG, &raw);
-    if (sensors.battery_ok) sensors.vbat = (float)raw * ADS_V_PER_LSB * VBAT_DIVIDER;
+static bool ads_start(int ch, int pga) {
+    uint16_t cfg = ADS_START | ADS_MUX(ch) | (uint16_t)(pga << 9) | ADS_SINGLE | ADS_860SPS | ADS_NO_COMP;
+    return write16(ADDR_ADS, ADS_CONFIG_REG, cfg);
+}
+
+// The round: right wing, left wing, right, left, ... and the battery every tenth slot.
+typedef struct {
+    int ch, pga;
+} ads_job_t;
+
+static int wing_pga[2] = {ADS_WING_MOST_SENSITIVE, ADS_WING_MOST_SENSITIVE}; // [0] right, [1] left
+static ads_job_t pending = {-1, 0};
+static unsigned slot;
+
+static ads_job_t next_job(void) {
+    unsigned k = slot++ % 10;
+    if (k == 9) return (ads_job_t){ADS_BATTERY_CH, ADS_BATTERY_PGA};
+    int side = (int)(k & 1u);
+    return (ads_job_t){side ? ADS_WING_LEFT_CH : ADS_WING_RIGHT_CH, wing_pga[side]};
+}
+
+static void store(ads_job_t job, int16_t raw) {
+    float volts = (float)raw * range_volts(job.pga) / 32768.0f;
+    if (job.ch == ADS_BATTERY_CH) {
+        sensors.battery_ok = true;
+        sensors.vbat = volts * VBAT_DIVIDER;
+        return;
+    }
+    // The 10k guard and the ADS1115's own input load (about 0.7 Mohm on the smallest range) read about 1 % low.
+    // That is the same at every angle, so the tracking does not care.
+    int side = job.ch == ADS_WING_LEFT_CH;
+    if (volts < 0.0f) volts = 0.0f; // a few counts below zero in the dark
+    float mv = volts * 1000.0f;
+    float uw = volts * volts / WING_LOAD_OHMS * 1e6f;
+    bool clipped = raw >= 32767;
+    if (side) {
+        sensors.wing_left_mv = mv, sensors.wing_left_uw = uw, sensors.wing_left_clipped = clipped;
+        sensors.wing_left_range = range_volts(job.pga);
+    } else {
+        sensors.wing_right_mv = mv, sensors.wing_right_uw = uw, sensors.wing_right_clipped = clipped;
+        sensors.wing_right_range = range_volts(job.pga);
+    }
+    // Pick the range for this wing's next reading
+    int mag = raw < 0 ? -raw : raw;
+    if (mag > ADS_UP_RANGE && wing_pga[side] > ADS_WING_LEAST_SENSITIVE) wing_pga[side]--;
+    else if (mag < ADS_DOWN_RANGE && wing_pga[side] < ADS_WING_MOST_SENSITIVE) wing_pga[side]++;
+}
+
+void sensors_read_adc(void) {
+    if (pending.ch >= 0) {
+        int16_t raw;
+        sensors.adc_ok = read16(ADDR_ADS, ADS_RESULT_REG, &raw);
+        if (sensors.adc_ok) store(pending, raw);
+        else if (pending.ch == ADS_BATTERY_CH) sensors.battery_ok = false;
+    }
+    pending = next_job();
+    if (!ads_start(pending.ch, pending.pga)) {
+        sensors.adc_ok = false;
+        pending.ch = -1;
+    }
+}
+
+void sensors_read_adc_all(void) {
+    // Ten slots cover both wings and the battery; a few rounds let the wing ranges settle
+    for (int i = 0; i < 30; i++) {
+        sensors_read_adc();
+        sleep_ms(2);
+    }
+    sensors_read_adc(); // collect the last one
 }
 
 void sensors_init(void) {
@@ -169,8 +232,8 @@ void sensors_init(void) {
     uint8_t on = BH_POWER_ON, mode = BH_CONTINUOUS_LOW_RES;
     sensors.rear_ok = write_bytes(ADDR_BH_REAR, &on, 1) && write_bytes(ADDR_BH_REAR, &mode, 1);
 
-    sensors.panel_left_ok = write16(ADDR_INA_LEFT, INA_CONFIG_REG, INA_CONFIG);
-    sensors.panel_right_ok = write16(ADDR_INA_RIGHT, INA_CONFIG_REG, INA_CONFIG);
-    sensors.battery_ok = write16(ADDR_ADS, ADS_CONFIG_REG, ADS_CONFIG);
+    sensors.adc_ok = ads_start(ADS_BATTERY_CH, ADS_BATTERY_PGA);
+    pending = sensors.adc_ok ? (ads_job_t){ADS_BATTERY_CH, ADS_BATTERY_PGA} : (ads_job_t){-1, 0};
+    sensors.wing_right_range = sensors.wing_left_range = range_volts(ADS_WING_MOST_SENSITIVE);
     sensors.oled_ok = oled_init();
 }

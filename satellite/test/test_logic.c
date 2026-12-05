@@ -10,6 +10,7 @@
 #include "../src/config.h"
 #include "../src/foc_math.h"
 #include "../src/pointing.h"
+#include "../src/wings.h"
 
 #define RPM_TO_RAD (TWO_PI_F / 60.0f)
 #define DEG (PI_F / 180.0f)
@@ -298,6 +299,79 @@ static void test_closed_loop(void) {
     }
 }
 
+
+// --- Solar wings --------------------------------------------------------------------------------------
+// A wing whose power goes as the cosine of its angle off the light, plus room light and reading noise. The
+// servo slews at about 500 deg/s, like an unloaded MG90S. `noise` is a fraction of the peak power.
+typedef struct {
+    float mean_err, worst_err, final_angle;
+    float travel_last; // degrees commanded over the last 10 s
+} wing_run_t;
+
+static wing_cfg_t wing_cfg(void) {
+    return (wing_cfg_t){.limit_deg = WING_LIMIT_DEG, .sweep_step_deg = WING_SWEEP_STEP_DEG,
+                        .start_step_deg = WING_START_STEP_DEG,
+                        .min_step_deg = WING_MIN_STEP_DEG, .max_step_deg = WING_MAX_STEP_DEG,
+                        .period_s = WING_PERIOD_S, .settle_s = WING_SETTLE_S, .dark_uw = WING_DARK_UW,
+                        .noise = WING_NOISE};
+}
+
+// sun2 takes over from sun at `switch_s` (pass a big number to keep one light)
+static wing_run_t fly_wing(float sun, float sun2, float switch_s, float peak_uw, float noise_frac, float seconds) {
+    wing_cfg_t cfg = wing_cfg();
+    wing_t w;
+    wing_init(&w, &cfg);
+    wing_start(&w);
+    float actual = 0.0f, dt = 1.0f / POINT_HZ, sum = 0.0f, worst = 0.0f, travel = 0.0f, last_cmd = 0.0f;
+    int n = 0;
+    for (float t = 0.0f; t < seconds; t += dt) {
+        float light = t < switch_s ? sun : sun2;
+        float off = (actual - light) * DEG;
+        float p = peak_uw * fmaxf(0.0f, cosf(off)) + 0.02f * peak_uw + noise(noise_frac * peak_uw);
+        float cmd = wing_step(&w, fmaxf(p, 0.0f), dt);
+        float slew = 500.0f * dt;
+        actual += fmaxf(-slew, fminf(slew, cmd - actual));
+        last_cmd = cmd;
+        if (t > seconds - 10.0f) { // the last 10 s
+            travel += fabsf(cmd - last_cmd);
+            float e = fabsf(actual - fmaxf(-WING_LIMIT_DEG, fminf(WING_LIMIT_DEG, light)));
+            sum += e;
+            n++;
+            if (e > worst) worst = e;
+        }
+    }
+    return (wing_run_t){sum / (float)n, worst, actual, travel};
+}
+
+static void test_wings(void) {
+    printf("solar wings: step-and-compare tracking on a cosine wing\n");
+    const float suns[] = {0.0f, 40.0f, -60.0f, 75.0f};
+    for (int seed = 0; seed < 5; seed++) {
+        srand(4760 + (unsigned)seed * 31);
+        for (size_t i = 0; i < sizeof suns / sizeof suns[0]; i++) {
+            wing_run_t quiet = fly_wing(suns[i], suns[i], 1e9f, 500.0f, 0.005f, 40.0f);
+            wing_run_t loud = fly_wing(suns[i], suns[i], 1e9f, 500.0f, 0.02f, 40.0f);
+            if (seed == 0)
+                printf("  light at %+4.0f deg   0.5%% noise: mean off %4.1f worst %4.1f   2%% noise: mean off %4.1f "
+                       "worst %4.1f\n", suns[i], quiet.mean_err, quiet.worst_err, loud.mean_err, loud.worst_err);
+            CHECK(quiet.mean_err < 6.0f, "light %.0f seed %d, 0.5%% noise: %.1f deg off on average", suns[i], seed,
+                  quiet.mean_err);
+            CHECK(quiet.worst_err < 12.0f, "light %.0f seed %d, 0.5%% noise: %.1f deg off at worst", suns[i], seed,
+                  quiet.worst_err);
+            CHECK(loud.mean_err < 12.0f, "light %.0f seed %d, 2%% noise: %.1f deg off on average", suns[i], seed,
+                  loud.mean_err);
+        }
+        wing_run_t moved = fly_wing(30.0f, -30.0f, 30.0f, 500.0f, 0.005f, 60.0f);
+        if (seed == 0) printf("  light jumps +30 -> -30 at 30 s: mean off %.1f after\n", moved.mean_err);
+        CHECK(moved.mean_err < 6.0f, "seed %d: light moved, %.1f deg off after", seed, moved.mean_err);
+        wing_run_t past = fly_wing(120.0f, 120.0f, 1e9f, 500.0f, 0.005f, 40.0f);
+        CHECK(past.final_angle > WING_LIMIT_DEG - 15.0f && past.final_angle <= WING_LIMIT_DEG + 0.01f,
+              "seed %d: light past the end stop, wing at %.1f deg", seed, past.final_angle);
+        wing_run_t dark = fly_wing(50.0f, 50.0f, 1e9f, WING_DARK_UW * 0.5f, 0.005f, 20.0f);
+        CHECK(dark.travel_last < 0.01f, "seed %d: dark, but the wing kept moving (%.1f deg)", seed, dark.travel_last);
+    }
+}
+
 int main(int argc, char **argv) {
     if (argc > 1) { // test_logic <scenario number> prints one run in detail
         const scenario_t *c = &scenarios[atoi(argv[1])];
@@ -313,6 +387,7 @@ int main(int argc, char **argv) {
     test_wheel_limit();
     test_sun();
     test_closed_loop();
+    test_wings();
     printf("%d checks, %d failed\n", checks, failed);
     return failed != 0;
 }

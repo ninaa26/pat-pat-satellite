@@ -4,12 +4,16 @@
 #include <stdint.h>
 
 typedef struct {
-    bool gyro_ok, rear_ok, panel_left_ok, panel_right_ok, battery_ok, oled_ok;
+    bool gyro_ok, rear_ok, adc_ok, battery_ok, oled_ok;
     float gyro;      // rad/s, bias removed, not yet signed for the satellite
     float gyro_bias; // rad/s
     float lux_rear;
-    float panel_left_mw, panel_right_mw;
     float vbat;
+    // Solar wings, from the ADS1115: volts across each 47 ohm load, the power that makes, and the input range in use
+    float wing_right_mv, wing_left_mv;
+    float wing_right_uw, wing_left_uw;
+    float wing_right_range, wing_left_range; // full scale, volts
+    bool wing_right_clipped, wing_left_clipped;
 } sensors_t;
 
 extern sensors_t sensors;
@@ -18,7 +22,8 @@ void sensors_init(void);
 void sensors_calibrate_gyro(void); // keep the satellite still for this second
 void sensors_read_gyro(void);      // every control step
 void sensors_read_rear(void);      // about every 20 ms
-void sensors_read_power(void);     // a few times a second
+void sensors_read_adc(void);       // every control step: reads one ADS1115 channel and starts the next
+void sensors_read_adc_all(void);   // all three channels now, waiting for each. At start-up
 
 // Sends one 128-byte strip of the frame, about 3.5 ms. The bus stays free between strips, so the gyro
 // never has to wait for a whole screen. Returns the next strip number to send.

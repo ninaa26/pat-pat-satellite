@@ -1,0 +1,151 @@
+# Satellite firmware
+
+Keeps the satellite facing the bulb using the reaction wheel, for the Pico 2 W in the Studio build
+(project `ece`, assembly "Final project"). Written in C on the Pico SDK.
+
+**Nothing here has run on real hardware.** See "What has been tested".
+
+**All of this code is AI-written** (Claude, 4 Nov 2026, from the request "write the firmware"). Cite it
+and put it in the prompt log. See "Course notes" before handing any of it in.
+
+## How it works
+
+| | Core 1, `motor.c` | Core 0, `main.c` |
+| --- | --- | --- |
+| Rate | 5 kHz motor, 1 kHz wheel speed | 100 Hz |
+| Bus | I2C1: AS5600, two front light sensors | I2C0: gyro, rear light, panels, battery, OLED |
+| Job | Keep the wheel at the speed asked for | Work out what speed to ask for |
+
+They are on separate cores because a bus can only be used by one core at a time, and the motor must never
+wait for the OLED.
+
+- **Finding the sun** (`sun_estimate`). The front sensors point 45° either side of the nose. Their
+  difference over their sum, through `atan2`, gives the angle. The rear sensor reads room light while the
+  bulb is in front, so it gets subtracted. If the rear sensor is brightest, the sun is behind. If all three
+  are dim, it searches.
+- **Steering** (`pointing_step`). Angle error sets the turn rate wanted, and the gyro says how far off that
+  rate is. What the body gains, the wheel has to lose, so that becomes a wheel speed.
+- **Stuck bearing.** While the gyro sees no movement, the push keeps growing until the body breaks free.
+  Once it goes faster than asked, the push is dropped. So the bearing friction never has to be measured.
+- **Unloading the wheel.** Once locked on, or when the wheel reaches its limit, the wheel slows gently enough
+  that friction holds the body still and takes the momentum. It slows faster until the gyro sees slip, then
+  backs off.
+- **Motor** (`foc_math.c`). Field oriented control, aiming the field 90 electrical degrees ahead of the rotor.
+  There is no current sensor, so the current limit is done with voltage.
+- **At startup** the motor turns its field once to learn its direction and check the pole count, then pulls
+  onto zero to learn the angle offset. The wheel twitches for about 3 s. That is normal.
+
+Motor shutoffs: AS5600 lost, no magnet, rotor did not move, wrong pole count, driver fault, over 2600 rpm,
+stalled, main loop stopped, battery under 9.9 V.
+
+## Build and flash
+
+```bash
+./build.sh
+```
+
+Hold BOOTSEL, plug in the Pico, and drag `build/satellite.uf2` onto the drive that appears.
+
+```bash
+test/run.sh
+```
+
+That runs the logic tests on the laptop. `build-test/test_logic 6` prints scenario 6 over time.
+
+## Serial commands
+
+Any serial monitor over USB, for example `screen /dev/tty.usbmodem* 115200`.
+
+| Command | Does |
+| --- | --- |
+| `status` | Everything: mode, faults, sensors, loop timing |
+| `wheel 300` | Runs the wheel at 300 rpm (needs the battery) |
+| `point` | Starts sun pointing |
+| `stop` | Motor off, the wheel coasts |
+| `clear` | Clears a fault |
+| `log on` / `log off` | CSV at 10 Hz, for plots |
+| `calgyro` | Measures gyro drift again, keep it still |
+| `set kp_angle 2` | Changes a number until power-off. `set` alone lists them |
+
+It does not start by itself at power-on. Set `AUTO_POINT` to 1 in `src/config.h` for the demo.
+
+## Bring-up order
+
+Do these in order, with the **wheel out of the way or the satellite held** until step 5. Each step tests one
+thing, so a failure points at one cause.
+
+1. **Pico alone on USB.** `status` should print. Everything reads 0 in the `seen:` line, and the motor shows a
+   fault. No crash means the build is good.
+2. **Add I2C boards one at a time.** Each should flip to 1 in `seen:`. The OLED should show eyes; if upside
+   down, change `0xA1, 0xC8` in `sensors.c` to `0xA0, 0xC0`.
+3. **Check signs, motor off.** Run `status` after each and fix `src/config.h`:
+   - Turn the satellite anticlockwise from above: gyro should read positive, otherwise flip `GYRO_SIGN`.
+   - Torch on the left sensor: sun error should be positive, otherwise flip `SUN_SIGN`.
+4. **Battery on, satellite resting.** `status` should read the true pack voltage (check with a multimeter).
+5. **Motor, satellite held still.** `wheel 300`. It should twitch, then spin. `status` should say 7 pole
+   pairs. Spinning anticlockwise from above should be `WHEEL_SIGN` 1. Look at `worst` in the motor loop line:
+   it needs to stay under 200 us, with `late` near 0.
+6. **Satellite free on its bearing.** `wheel 300`: the body should kick the other way. That is the whole
+   principle working.
+7. **`point`** with the bulb off to one side. Try `log on` and plot it.
+
+## Numbers to measure
+
+All in `src/config.h`, all currently guesses:
+
+- Motor resistance. Measure phase to phase, divide by 2, set `MOTOR_OHMS`.
+- Pole pairs. Alignment reports it, and a mismatch stops with a clear fault.
+- `DARK_LUX`: set it above what the room reads with the bulb off.
+- Body and wheel inertia.
+- Whether the bulb saturates the BH1750s. They top out near 54,600 lux. If the sensors sit at that value, the
+  angle reads wrong, so move the bulb back.
+
+## Take the seals out of the 608s
+
+This is the biggest finding from the tests. With sealed bearings, every degree of turning costs a lot of wheel
+speed: the wheel goes through about 1000 rpm for a 60° turn, against 140 rpm with the seals out. A sun moving
+at 3°/s saturates sealed bearings in seconds, because the drag has to be paid for all the time the body turns.
+With seals out it tracks 3°/s; sealed was only tested to 0.5°/s. That matters most for the orbit, which depends
+on how fast the sun moves relative to the satellite.
+
+## What has been tested
+
+| Check | Result |
+| --- | --- |
+| Compiles for `pico2_w`, no warnings | Yes, 126 KB |
+| Maths: duty cycles, encoder wrap, torque direction for any wiring order and mounting | 3980 checks pass |
+| Closed loop: real firmware control code on the Studio physics | 15 scenarios, 5 noise seeds each, all pass |
+| Eyes | Rendered to images and looked at |
+| Sensor drivers, I2C, PWM, motor driver, multicore timing | **Not tested. Needs hardware** |
+
+Simulated results, from the same run the checks use (time is the last moment over 5° off):
+
+| Scenario | Settled | Peak wheel |
+| --- | --- | --- |
+| Seals out, 60° | 2.7 s | 140 rpm |
+| Seals out, -90° | 3.6 s | 184 rpm |
+| Seals out, sun behind | 9.4 s | 447 rpm |
+| Sealed, 60° | 3.6 s | 977 rpm |
+| Sealed, sun behind | 21.3 s, wheel unloads partway | 1912 rpm |
+
+These also passed with body inertia +50 % and -40 %, bearings 1.5× stiffer and 20× looser, and motor resistance
+at half and double, with the firmware's numbers left alone.
+
+The simulation leaves out wheel vibration reaching the gyro, gyro filter delay, wires dragging on the body,
+sensor response that is not a clean cosine, and reflections off the dome. All of those will show up on the real
+thing, so expect to retune. A pass here means the logic is sound on a model, and nothing more.
+
+The wheel speed gains differ from the Studio simulator on purpose: `kp` 0.3 here, 0.05 there. At 0.05 the wheel
+responds at about 2 rad/s, slower than the pointing loop, and the closed loop would not settle.
+
+## Course notes
+
+- The ECE 4760 repo says the student builds the code themselves from the course demos, in small steps, and the
+  group writes code too. This firmware was written in one go on request. Check what the course allows before
+  handing it in, and consider using it as a reference that you rebuild in stages.
+- The report needs a prompt log for AI-generated code: words exchanged, plus additions, deletions and
+  modifications. This folder is all new AI-written code.
+- This firmware is for the Studio build. The proposals in `notes/final-project` describe a different design: a
+  DC motor with a TB6612, a turntable with the AS5600 on a separate test stand Pico, a V of solar panels as the
+  sun sensor, MPPT, and WiFi to a ground station. None of those are in here. Nor are the proposal's tap
+  detection or 12 mood faces: this has 5 moods.

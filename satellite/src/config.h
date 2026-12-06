@@ -95,7 +95,8 @@
 #define AUTO_POINT 0           // 1 starts pointing by itself at power-on, with no laptop attached
 
 // --- Solar wings ------------------------------------------------------------------------------------
-// Each wing's two cells are in parallel across a 47 ohm load. The ADS1115 reads the load's voltage through a 10k guard:
+// Each wing's two cells are in series (inner + to outer -) across a 47 ohm load, so the dimmer cell sets the current
+// (about 2 V at most in full sun, under the ADS1115's 3.6 V limit). The ADS1115 reads the load's voltage through a 10k guard:
 // right wing on A1, left wing on A3 (A0 is the battery). Power is V squared over the load.
 #define WING_LOAD_OHMS 47.0f
 #define SERVO_HZ 50

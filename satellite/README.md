@@ -99,14 +99,59 @@ Any serial monitor over USB, for example `screen /dev/tty.usbmodem* 115200`.
 | `log on` / `log off` | CSV at 10 Hz, for plots |
 | `calgyro` | Measures gyro drift again, keep it still |
 | `set kp_angle 2` | Changes a number until power-off. `set` alone lists them |
+| `beep 200` | Buzzer on for 200 ms |
+| `test` / `test all` / `test imu` | Self-tests (below). `test` alone lists them |
+| `tele on 10` / `tele off` | `TEL {json}` lines at 10 Hz, for the ground station |
+| `wifi` | Wi-Fi mode, address, signal, whether a ground station is connected |
+| `ping` | Replies `pong <ms since boot>` |
 
 It does not start by itself at power-on. Set `AUTO_POINT` to 1 in `src/config.h` for the demo.
+
+Every command also works over Wi-Fi, from the ground station: the satellite's printouts go to both.
+
+## Wi-Fi and the ground station
+
+The Pico 2 W makes its own network: **PatPat-Sat**, password `patpatsat`, at 192.168.4.1. Join it from the Mac and
+run the ground station ([`../ground/README.md`](../ground/README.md)). It works anywhere, including where the
+campus Wi-Fi won't let a Pico on.
+
+To join a home network instead, copy `wifi.example.cmake` to `wifi.local.cmake` (git ignores it), fill in the name
+and password, and build again. If it can't join within 20 s it falls back to its own network. Either way it
+broadcasts `PATPAT <ip> 4242 free|busy` on UDP port 4243 once a second, so the ground station finds it.
+
+| Port | What |
+| --- | --- |
+| TCP 4242 | Lines of text, the same as USB serial. One ground station at a time; a new one replaces the old |
+| UDP 4243 | The beacon |
+
+The radio is polled from the core 0 loop (`pico_cyw43_arch_lwip_poll`), so core 1's motor loop is untouched.
+
+## Self-tests
+
+`test all` checks every part that can be checked without moving anything, and prints one line each:
+`TEST <name> PASS|FAIL|WARN|LOOK <what it saw>`. LOOK means the satellite can't tell by itself: watch or listen.
+
+| Test | Checks |
+| --- | --- |
+| `i2c` | Who answers on I2C0: MPU-6050 0x68, ADS1115 0x48, rear BH1750 0x23, OLED 0x3C, bottom AS5600 0x36 |
+| `imu` | WHO_AM_I, then gyro drift and noise over 100 samples, kept still |
+| `adc` | Battery voltage and both wing cells through the ADS1115 |
+| `light` | All three BH1750s read and are in range |
+| `enc` | Wheel and bottom AS5600s: magnet found, not too weak or strong |
+| `driver` | SimpleFOC nFT line and the motor loop's timing |
+| `wifi` | Radio up, network and address |
+| `oled`, `led`, `buzzer` | Shows white then a checkerboard, blinks 3 times, beeps 3 times (LOOK) |
+| `servos` | **Moves.** Each wing 0, +30, -30, 0. Needs the motor stopped, wings limp and the battery |
+| `wheel` | **Spins.** Aligns, runs 300 rpm, checks it holds within 25 %. Hold the satellite |
+
+`servos` and `wheel` only run when asked by name, never in `test all`.
 
 ## Bring-up order
 
 Do these in order, with the **wheel out of the way or the satellite held** until step 5. Each step tests one
 thing, so a failure points at one cause.
 
+0. **Any time:** `test all` gives a quick verdict on every part, and the ground station shows it as a table.
 1. **Pico alone on USB.** `status` should print. Everything reads 0 in the `seen:` line, and the motor shows a
    fault. No crash means the build is good.
 2. **Add I2C boards one at a time.** Each should flip to 1 in `seen:`. The OLED should show eyes; if upside
@@ -154,11 +199,12 @@ on how fast the sun moves relative to the satellite.
 
 | Check | Result |
 | --- | --- |
-| Compiles for `pico2_w`, no warnings | Yes, 126 KB |
+| Compiles for `pico2_w` (with Wi-Fi) and `pico`, no warnings | Yes |
+| Ground station against a pretend satellite (`ground/fake_sat.py`) | Connects, telemetry, tests, page |
 | Maths: duty cycles, encoder wrap, torque direction for any wiring order and mounting | 3980 checks pass |
 | Closed loop: real firmware control code on the Studio physics | 15 scenarios, 5 noise seeds each, all pass |
 | Eyes | Rendered to images and looked at |
-| Sensor drivers, I2C, PWM, motor driver, multicore timing | **Not tested. Needs hardware** |
+| Sensor drivers, I2C, PWM, motor driver, multicore timing, Wi-Fi, self-tests | **Not tested. Needs hardware** |
 
 Simulated results, from the same run the checks use (time is the last moment over 5° off):
 
@@ -189,5 +235,5 @@ responds at about 2 rad/s, slower than the pointing loop, and the closed loop wo
   modifications. This folder is all new AI-written code.
 - This firmware is for the Studio build. The proposals in `notes/final-project` describe a different design: a
   DC motor with a TB6612, a turntable with the AS5600 on a separate test stand Pico, a V of solar panels as the
-  sun sensor, MPPT, and WiFi to a ground station. None of those are in here. Nor are the proposal's tap
+  sun sensor and MPPT. Those are not in here; the Wi-Fi ground station is (`../ground`), but runs on the Mac. Nor are the proposal's tap
   detection or 12 mood faces: this has 5 moods.

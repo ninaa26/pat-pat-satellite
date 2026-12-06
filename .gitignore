@@ -2,3 +2,6 @@ build/
 build-*/
 .DS_Store
 *.uf2
+satellite/wifi.local.cmake
+ground/logs/
+__pycache__/

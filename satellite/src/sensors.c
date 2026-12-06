@@ -164,6 +164,26 @@ void sensors_read_body(void) {
     if (sensors.body_ok) sensors.body_angle = (float)(raw & 0x0FFF) * AS5600_TO_RAD;
 }
 
+bool sensors_probe(uint8_t addr) {
+    uint8_t b;
+    return i2c_read_timeout_us(I2C_BUS, addr, &b, 1, false, TIMEOUT_US) == 1;
+}
+
+bool sensors_read_regs(uint8_t addr, uint8_t reg, uint8_t *buf, int n) {
+    if (i2c_write_timeout_us(I2C_BUS, addr, &reg, 1, true, TIMEOUT_US) != 1) return false;
+    return i2c_read_timeout_us(I2C_BUS, addr, buf, n, false, TIMEOUT_US) == n;
+}
+
+bool sensors_body_health(uint8_t *status, uint8_t *agc, uint16_t *magnitude) {
+    uint8_t b[3];
+    if (!sensors_read_regs(ADDR_AS5600_BODY, AS5600_STATUS, status, 1)) return false;
+    if (!sensors_read_regs(ADDR_AS5600_BODY, 0x1A, b, 3)) return false; // AGC, then MAGNITUDE high and low
+    *agc = b[0];
+    *magnitude = (uint16_t)(((b[1] & 0x0F) << 8) | b[2]);
+    sensors.body_magnet = (*status & AS5600_MAGNET_FOUND) != 0;
+    return true;
+}
+
 static float range_volts(int pga) {
     return 4.096f / (float)(1 << (pga - 1));
 }

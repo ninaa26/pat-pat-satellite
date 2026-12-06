@@ -52,4 +52,5 @@ typedef struct {
 
 extern motor_shared_t motor;
 
+const char *motor_fault_name(motor_fault_t f);
 void motor_start(void); // sets up the pins and I2C1, then launches core 1

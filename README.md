@@ -6,6 +6,7 @@ micro servos. There are two Pico Ws:
 | Folder | Board | Job |
 | --- | --- | --- |
 | [`satellite/`](satellite/) | Pico 2 W, inside the satellite | Reaction wheel (SimpleFOC Mini + 2204 gimbal motor + AS5600), MPU-6050 gyro, three BH1750 sun sensors, solar wings on two MG90S servos read by an ADS1115, OLED eyes |
+| [`ground/`](ground/) | The Mac | Ground station: talks to the satellite over Wi-Fi, live charts, runs the self-tests, saves logs |
 | `test-stand/` | Pico W, on the test stand | Not written yet |
 
 The CAD, the Studio model and the schematic live in `~/Developer/Active/ece-satellite`, whose `firmware` folder is a
@@ -24,6 +25,17 @@ test/run.sh         # logic tests on the laptop
 
 Hold BOOTSEL, plug the Pico in, and drag the `.uf2` onto the drive that appears. Bring-up order and serial commands
 are in [`satellite/README.md`](satellite/README.md).
+
+## Ground station
+
+Join the satellite's Wi-Fi (**PatPat-Sat**, password `patpatsat`), then:
+
+```bash
+python3 ground/station.py
+```
+
+A page opens with live telemetry, the commands, and a **Check everything** button that tests each part. See
+[`ground/README.md`](ground/README.md).
 
 ## Not tested yet
 

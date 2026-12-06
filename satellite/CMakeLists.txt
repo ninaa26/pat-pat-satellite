@@ -15,6 +15,8 @@ add_executable(satellite
     src/eyes.c
     src/servos.c
     src/wings.c
+    src/link.c
+    src/selftest.c
 )
 
 target_compile_options(satellite PRIVATE -Wall -Wextra)
@@ -26,6 +28,21 @@ target_link_libraries(satellite
     hardware_pwm
     hardware_clocks
 )
+
+# Wi-Fi to the ground station (link.c), on boards with the radio. lwipopts.h is in src/.
+target_include_directories(satellite PRIVATE ${CMAKE_CURRENT_LIST_DIR}/src)
+if (PICO_CYW43_SUPPORTED)
+    target_sources(satellite PRIVATE src/dhcpserver.c)
+    target_link_libraries(satellite pico_cyw43_arch_lwip_poll)
+    target_compile_definitions(satellite PRIVATE LINK_HAS_WIFI=1 CYW43_HOST_NAME="patpat")
+    # To join your own network instead of making one: copy wifi.example.cmake to wifi.local.cmake (kept out of git)
+    include(${CMAKE_CURRENT_LIST_DIR}/wifi.local.cmake OPTIONAL)
+    if (WIFI_SSID)
+        target_compile_definitions(satellite PRIVATE WIFI_SSID="${WIFI_SSID}" WIFI_PASSWORD="${WIFI_PASSWORD}")
+    endif()
+else()
+    target_compile_definitions(satellite PRIVATE LINK_HAS_WIFI=0)
+endif()
 
 # Serial over the USB cable, not the UART pins
 pico_enable_stdio_usb(satellite 1)

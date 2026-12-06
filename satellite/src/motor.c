@@ -340,6 +340,12 @@ static void core1_main(void) {
     }
 }
 
+const char *motor_fault_name(motor_fault_t f) {
+    static const char *names[] = {"none", "no encoder", "no magnet", "rotor did not move", "wrong pole pairs",
+                                  "driver", "overspeed", "stall", "main loop stopped"};
+    return (unsigned)f < sizeof names / sizeof names[0] ? names[f] : "unknown";
+}
+
 void motor_start(void) {
     gpio_init(PIN_EN);
     gpio_set_dir(PIN_EN, GPIO_OUT);

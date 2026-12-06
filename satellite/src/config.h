@@ -26,6 +26,20 @@
 #define BUZZER_ON 1   // ASSUMED: the module sounds when S is high. Set 0 if it beeps all the time and stops on a beep
 // Reset button SW1 pulls RUN low; no GPIO.
 
+// --- Wi-Fi link to the ground station (link.c) --------------------------------------------------------
+// Leave WIFI_SSID empty and the satellite makes its own network for the Mac to join. To have it join yours
+// instead, put the name and password in satellite/wifi.local.cmake (see wifi.example.cmake; it stays out of git).
+#ifndef WIFI_SSID
+#define WIFI_SSID ""
+#endif
+#ifndef WIFI_PASSWORD
+#define WIFI_PASSWORD ""
+#endif
+#define WIFI_AP_SSID "PatPat-Sat"
+#define WIFI_AP_PASSWORD "patpatsat" // WPA2 needs 8 or more characters
+#define WIFI_HOSTNAME "patpat"
+#define TELEMETRY_HZ 10              // `tele on` default; `tele on 20` for faster
+
 // --- I2C addresses ---------------------------------------------------------------------------------
 #define ADDR_MPU 0x68
 #define ADDR_ADS 0x48

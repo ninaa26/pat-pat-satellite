@@ -12,9 +12,11 @@
 #include "eyes.h"
 #include "foc_math.h"
 #include "hardware/gpio.h"
+#include "link.h"
 #include "motor.h"
 #include "pico/stdlib.h"
 #include "pointing.h"
+#include "selftest.h"
 #include "sensors.h"
 #include "servos.h"
 #include "wings.h"
@@ -34,6 +36,7 @@ static bool servos_live[2]; // pulses going out, so the servo holds its angle
 static run_mode_t mode = MODE_IDLE;
 static float manual_target = 0.0f; // rad/s
 static bool logging = false;
+static int tele_period_ms = 0; // 0: off. Otherwise a TEL line this often, for the ground station
 static uint8_t frame[EYES_FRAME_BYTES];
 static int low_battery_ticks = 0;
 static bool low_battery = false;
@@ -104,15 +107,13 @@ static void start_pointing(void) {
 }
 
 static const char *state_names[] = {"off", "aligning", "running", "fault"};
-static const char *fault_names[] = {"none",    "no encoder", "no magnet", "rotor did not move", "wrong pole pairs",
-                                    "driver",  "overspeed",  "stall",     "main loop stopped"};
 static const char *mode_names[] = {"idle", "wheel", "point"};
 static const char *point_names[] = {"search", "turn", "locked", "unloading"};
 static const char *wing_names[] = {"holding", "tracking", "dark", "sweeping"};
 
 static void print_status(void) {
     printf("mode %s, pointing %s, motor %s, fault: %s\n", mode_names[mode], point_names[point.state],
-           state_names[motor.state], fault_names[motor.fault]);
+           state_names[motor.state], motor_fault_name(motor.fault));
     printf("sun error %.1f deg, gyro %.3f rad/s, wheel %.0f rpm (asked %.0f)\n", point.sun.error * RAD_TO_DEG,
            sensors.gyro * GYRO_SIGN, motor.speed * RAD_TO_RPM, motor.target * RAD_TO_RPM);
     printf("light left %.0f right %.0f rear %.0f lux\n", motor.lux_left, motor.lux_right, sensors.lux_rear);
@@ -134,6 +135,7 @@ static void print_status(void) {
                motor.fault_tick * FOC_PERIOD_US * 1e-6f, motor.fault_speed / RPM_TO_RAD);
     printf("motor loop: worst %lu us of %d, %lu late\n", (unsigned long)motor.worst_tick_us, FOC_PERIOD_US,
            (unsigned long)motor.overruns);
+    link_print_status();
     printf("seen: gyro %d rear %d left %d right %d adc %d oled %d body %d\n", sensors.gyro_ok, sensors.rear_ok,
            motor.left_ok, motor.right_ok, sensors.adc_ok, sensors.oled_ok, sensors.body_ok);
 }
@@ -212,13 +214,30 @@ static void run_command(char *line) {
             sensors_calibrate_gyro();
             printf("gyro bias %.4f rad/s\n", sensors.gyro_bias);
         }
+    } else if (!strcmp(word, "tele")) {
+        int hz = arg2 ? atoi(arg2) : TELEMETRY_HZ;
+        if (hz < 1) hz = 1;
+        if (hz > 50) hz = 50;
+        tele_period_ms = arg && !strcmp(arg, "on") ? 1000 / hz : 0;
+    } else if (!strcmp(word, "test")) {
+        if (!arg) {
+            selftest_list();
+        } else {
+            selftest_ctx_t ctx = {.idle = mode == MODE_IDLE, .wings_limp = !servos_live[0] && !servos_live[1],
+                                  .vbat = battery_volts()};
+            selftest_run(arg, &ctx);
+        }
+    } else if (!strcmp(word, "wifi")) {
+        link_print_status();
+    } else if (!strcmp(word, "ping")) {
+        printf("pong %lu\n", (unsigned long)to_ms_since_boot(get_absolute_time()));
     } else if (!strcmp(word, "beep")) {
         beep(arg ? atoi(arg) : 200);
     } else if (!strcmp(word, "set")) {
         set_value(arg, arg2);
     } else {
         printf("commands: status, point, wheel <rpm>, stop, wings on|off, wing r|l <deg>, clear, log on|off, "
-               "calgyro, beep [ms], set <name> <value>\n");
+               "calgyro, beep [ms], set <name> <value>, test [name], tele on [hz]|off, wifi, ping\n");
     }
 }
 
@@ -296,6 +315,24 @@ static void log_line(uint32_t ms) {
            sensors.body_angle * RAD_TO_DEG);
 }
 
+// One line of JSON for the ground station: "TEL {...}"
+static void tele_line(uint32_t ms) {
+    printf("TEL {\"t\":%lu,\"mode\":\"%s\",\"point\":\"%s\",\"motor\":\"%s\",\"fault\":\"%s\","
+           "\"sun\":%.2f,\"gyro\":%.4f,\"wheel\":%.0f,\"cmd\":%.0f,\"volts\":%.2f,"
+           "\"lux\":[%.0f,%.0f,%.0f],\"wing_uw\":[%.1f,%.1f],\"wing_mv\":[%.2f,%.2f],\"wing_deg\":[%.1f,%.1f],"
+           "\"wing_state\":[\"%s\",\"%s\"],\"vbat\":%.2f,\"body\":%.1f,\"low_battery\":%d,"
+           "\"seen\":{\"gyro\":%d,\"rear\":%d,\"left\":%d,\"right\":%d,\"adc\":%d,\"oled\":%d,\"body\":%d},"
+           "\"loop_us\":%lu,\"late\":%lu}\n",
+           (unsigned long)ms, mode_names[mode], point_names[point.state], state_names[motor.state],
+           motor_fault_name(motor.fault), point.sun.error * RAD_TO_DEG, sensors.gyro * GYRO_SIGN,
+           motor.speed * RAD_TO_RPM, motor.target * RAD_TO_RPM, motor.volts, motor.lux_left, motor.lux_right,
+           sensors.lux_rear, sensors.wing_right_uw, sensors.wing_left_uw, sensors.wing_right_mv, sensors.wing_left_mv,
+           wing_right.angle_deg, wing_left.angle_deg, servos_live[0] ? wing_names[wing_right.state] : "limp",
+           servos_live[1] ? wing_names[wing_left.state] : "limp", battery_volts(), sensors.body_angle * RAD_TO_DEG,
+           low_battery, sensors.gyro_ok, sensors.rear_ok, motor.left_ok, motor.right_ok, sensors.adc_ok,
+           sensors.oled_ok, sensors.body_ok, (unsigned long)motor.worst_tick_us, (unsigned long)motor.overruns);
+}
+
 int main(void) {
     stdio_init_all();
     gpio_init(PIN_LED);
@@ -308,6 +345,7 @@ int main(void) {
     sensors_init();
     motor_start();
     servos_init(); // after the motor, so its own PWM slices are already set up
+    link_init();   // Wi-Fi: joins or makes the network in the background
 
     wing_cfg_t wcfg = {
         .limit_deg = WING_LIMIT_DEG,
@@ -375,8 +413,14 @@ int main(void) {
         if (page == 0) eyes_draw(frame, choose_mood(), point.sun.error / 0.8f, ms);
         page = oled_send_page(frame, page);
 
+        link_poll();
         read_serial();
         if (logging && tick % 10 == 0) log_line(ms);
+        static uint32_t last_tele;
+        if (tele_period_ms && ms - last_tele >= (uint32_t)tele_period_ms) {
+            last_tele = ms;
+            tele_line(ms);
+        }
 
         tick++;
         sleep_until(next);

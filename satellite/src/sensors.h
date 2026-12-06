@@ -26,7 +26,11 @@ void sensors_init(void);
 void sensors_calibrate_gyro(void); // keep the satellite still for this second
 void sensors_read_gyro(void);      // every control step
 void sensors_read_rear(void);      // about every 20 ms
-void sensors_read_body(void);      // about every 20 ms, between the rear sensor reads
+void sensors_read_body(void);
+// For the self-tests: is anything answering at this I2C0 address, read registers, and the bottom AS5600's health
+bool sensors_probe(uint8_t addr);
+bool sensors_read_regs(uint8_t addr, uint8_t reg, uint8_t *buf, int n);
+bool sensors_body_health(uint8_t *status, uint8_t *agc, uint16_t *magnitude);      // about every 20 ms, between the rear sensor reads
 void sensors_read_adc(void);       // every control step: reads one ADS1115 channel and starts the next
 void sensors_read_adc_all(void);   // all three channels now, waiting for each. At start-up
 

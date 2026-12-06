@@ -53,6 +53,8 @@ the station still tries 192.168.4.1.
   or listen: the OLED, LED and buzzer).
 - **Live:** sun error, wheel speed, body angle on the stand, gyro, the three light sensors, the wings' power and
   angles, battery. Charts of the last 60 s.
+- **Screen:** *Show the screen* draws exactly what the OLED shows, a few times a second, and the mood menu holds
+  the eyes in one mood to look at it.
 - **Sensors answering:** a dot per part, green while it talks.
 - **Console:** every line the satellite prints, and a box for any command (`help` lists them).
 
@@ -68,7 +70,8 @@ Each session writes to `ground/logs/` (git ignores it):
 
 ## Without the satellite
 
-`fake_sat.py` pretends to be the satellite over Wi-Fi (not Bluetooth), with made-up numbers, to try the page:
+`fake_sat.py` pretends to be the satellite over Wi-Fi (not Bluetooth), with made-up numbers, to try the page. Its
+screen is drawn by the firmware's own `eyes.c`: run `satellite/test/run.sh` once to build it for the Mac.
 
 ```bash
 python3 ground/fake_sat.py
@@ -86,9 +89,11 @@ satellite notifies on TX (…0003), advertising as "PatPat".
 
 - `TEL {json}`: telemetry, after `tele on <hz>`. Keys: `t` (ms), `mode`, `point`, `motor`, `fault`, `sun` (°),
   `gyro` (rad/s), `wheel` and `cmd` (rpm), `volts`, `lux` [left, right, rear], `wing_uw`, `wing_mv`, `wing_deg`,
-  `wing_state` [right, left], `vbat`, `body` (°), `low_battery`, `seen` {part: 0|1}, `loop_us`, `late`.
+  `wing_state` [right, left], `vbat`, `body` (°), `low_battery`, `seen` {part: 0|1}, `loop_us`, `late`, `mood`.
 - `TEST BEGIN <which>`, then `TEST <name> <PASS|FAIL|WARN|LOOK> <detail>` per check, then
   `TEST END pass=N fail=N warn=N look=N`.
+- `EYES <base64>`: the OLED's 1024-byte frame (8 pages of 128 columns, one bit per pixel, bit 0 at the top), after
+  `screen on <hz>`.
 - Beacon: `PATPAT <ip> 4242 free|busy` on UDP port 4243, once a second.
 
 AI-written, like the firmware: see the course notes in [`../satellite/README.md`](../satellite/README.md).

@@ -6,7 +6,13 @@
 
 It speaks the same lines as the firmware: TEL telemetry, TEST results, and short replies to the commands. The numbers
 are made up (a slow sun sweep, a wheel that follows its command); nothing here checks real parts.
+
+The screen (`screen on`, `mood`) is drawn by the firmware's own eyes.c, built for the Mac by satellite/test/run.sh as
+satellite/build-test/libeyes.dylib, so the page shows exactly what the OLED would.
 """
+import base64
+import ctypes
+from pathlib import Path
 import argparse
 import json
 import math
@@ -14,6 +20,21 @@ import random
 import socket
 import threading
 import time
+
+MOODS = ["idle", "search", "turn", "happy", "worried", "startled", "tired", "fault"]  # same order as eyes.h
+EYES_LIB = Path(__file__).resolve().parent.parent / "satellite" / "build-test" / "libeyes.dylib"
+
+
+def load_eyes():
+    try:
+        lib = ctypes.CDLL(str(EYES_LIB))
+    except OSError:
+        print(f"no {EYES_LIB}: run satellite/test/run.sh to build it; the screen stays blank", flush=True)
+        return None
+    lib.eyes_draw.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_float, ctypes.c_uint32]
+    lib.eyes_draw.restype = None
+    return lib
+
 
 TCP_PORT = 4242
 BEACON_PORT = 4243
@@ -63,6 +84,32 @@ class Sat:
         self.tele_ms = 0
         self.wings = [0.0, 0.0]
         self.lock = threading.Lock()
+        self.sun = 0.0
+        self.mood_override = None
+        self.screen_ms = 0
+        self.frame = bytes(1024)
+        self.eyes = load_eyes()
+        threading.Thread(target=self.draw_loop, daemon=True).start()
+
+    def mood(self):
+        if self.mood_override:
+            return self.mood_override
+        if abs(self.wheel) > 1500:
+            return "startled"
+        if self.mode == "idle":
+            return "idle"
+        if self.mode == "point" and self.point == "locked":
+            return "happy"
+        return "turn"
+
+    def draw_loop(self):
+        """12 frames a second, like the satellite, so the easing looks the same"""
+        buf = ctypes.create_string_buffer(1024)
+        while True:
+            if self.eyes:
+                self.eyes.eyes_draw(buf, MOODS.index(self.mood()), self.sun / 45.8, self.ms() & 0xFFFFFFFF)
+                self.frame = buf.raw
+            time.sleep(0.08)
 
     def ms(self):
         return int((time.time() - self.t0) * 1000)
@@ -75,6 +122,7 @@ class Sat:
             self.target = -sun * 20
         else:
             sun = 90 * math.sin(s / 10)
+        self.sun = sun
         self.wheel += (self.target - self.wheel) * 0.15
         r = lambda a: a + random.uniform(-a * 0.03, a * 0.03)
         return {"t": self.ms(), "mode": self.mode, "point": self.point,
@@ -85,7 +133,7 @@ class Sat:
                 "wing_uw": [round(r(400), 1), round(r(380), 1)], "wing_mv": [312.0, 298.0],
                 "wing_deg": self.wings[:], "wing_state": ["holding", "holding"], "vbat": 7.62, "body": round(sun, 1),
                 "low_battery": 0, "seen": {k: 1 for k in ("gyro", "rear", "left", "right", "adc", "oled", "body")},
-                "loop_us": 410, "late": 0}
+                "loop_us": 410, "late": 0, "mood": self.mood()}
 
     def command(self, line, out):
         w = line.split()
@@ -110,6 +158,12 @@ class Sat:
             side = 1 if w[1].startswith("l") else 0
             self.wings[side] = max(-85.0, min(85.0, float(w[2])))
             out(f"{'left' if side else 'right'} wing held at {self.wings[side]:.0f} deg")
+        elif c == "mood":
+            self.mood_override = w[1] if len(w) > 1 and w[1] in MOODS else None
+            out(f"eyes: {self.mood_override or 'mood follows what the satellite does'}")
+        elif c == "screen":
+            hz = int(w[2]) if len(w) > 2 else 4
+            self.screen_ms = 1000 // max(1, min(12, hz)) if len(w) > 1 and w[1] == "on" else 0
         elif c == "ping":
             out(f"pong {self.ms()}")
         elif c == "test":
@@ -151,8 +205,17 @@ def serve_client(conn, sat):
             else:
                 time.sleep(0.1)
 
+    def screen_loop():
+        while alive[0]:
+            if sat.screen_ms:
+                out("EYES " + base64.b64encode(sat.frame).decode())
+                time.sleep(sat.screen_ms / 1000)
+            else:
+                time.sleep(0.1)
+
     out("Pat Pat (fake satellite): ground station connected. Type help.")
     threading.Thread(target=tele_loop, daemon=True).start()
+    threading.Thread(target=screen_loop, daemon=True).start()
     buf = b""
     try:
         while alive[0]:

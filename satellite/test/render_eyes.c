@@ -1,31 +1,71 @@
-// Writes the eyes as plain image files so they can be looked at without an OLED.
+// Draws the eyes on the laptop, so they can be looked at without an OLED. AI-written, see README.md.
+//
+//     build-test/render_eyes out.pgm
+//
+// Writes one picture: each mood settled (row by row, four to a row), then the easing from idle to happy, a blink and
+// a search sweep, one frame every 80 ms as on the satellite. Each tile is the 128 x 64 screen with a 4 px border.
 #include <stdio.h>
+#include <string.h>
 
 #include "../src/eyes.h"
 
-static void save(const char *name, mood_t mood, float gaze, uint32_t ms) {
-    uint8_t f[EYES_FRAME_BYTES];
-    eyes_draw(f, mood, gaze, ms);
-    FILE *o = fopen(name, "w");
-    fprintf(o, "P2\n128 64\n1\n");
-    for (int y = 0; y < 64; y++) {
-        for (int x = 0; x < 128; x++) fprintf(o, "%d ", (f[x + (y / 8) * 128] >> (y & 7)) & 1);
-        fprintf(o, "\n");
-    }
-    fclose(o);
+#define TW 132 // tile: screen plus border
+#define TH 68
+#define COLS 4
+#define ROWS 5
+
+static unsigned char sheet[ROWS * TH][COLS * TW];
+
+static void put(int tile, const uint8_t *f) {
+    int ox = (tile % COLS) * TW + 2, oy = (tile / COLS) * TH + 2;
+    for (int y = 0; y < 64; y++)
+        for (int x = 0; x < 128; x++) sheet[oy + y][ox + x] = ((f[x + (y / 8) * 128] >> (y & 7)) & 1) ? 255 : 0;
+}
+
+// A mood after 1.2 s to settle, before the first blink
+static void settled(uint8_t *f, mood_t mood, float gaze) {
+    eyes_reset();
+    for (uint32_t ms = 0; ms <= 1200; ms += 80) eyes_draw(f, mood, gaze, ms);
 }
 
 int main(int argc, char **argv) {
-    (void)argc;
-    char n[300];
-    struct { const char *name; mood_t m; float g; uint32_t ms; } s[] = {
-        {"turn_centre", MOOD_TURN, 0, 1000}, {"turn_left", MOOD_TURN, -1, 1000}, {"turn_right", MOOD_TURN, 0.6f, 1000},
-        {"happy", MOOD_HAPPY, 0, 1000}, {"tired", MOOD_TIRED, 0, 1000}, {"fault", MOOD_FAULT, 0, 1000},
-        {"blink", MOOD_TURN, 0, 80}, {"search", MOOD_SEARCH, 0, 300},
-    };
-    for (int i = 0; i < 8; i++) {
-        snprintf(n, sizeof n, "%s/%s.pgm", argv[1], s[i].name);
-        save(n, s[i].m, s[i].g, s[i].ms);
+    if (argc < 2) {
+        fprintf(stderr, "usage: render_eyes out.pgm\n");
+        return 1;
     }
+    memset(sheet, 60, sizeof sheet); // grey between tiles
+    uint8_t f[EYES_FRAME_BYTES];
+    int tile = 0;
+
+    // Rows 1-2: every mood. Turn looks to the right, to show the curious eye.
+    for (int m = 0; m < MOOD_COUNT; m++) {
+        settled(f, (mood_t)m, m == MOOD_TURN ? 0.8f : 0.0f);
+        put(tile++, f);
+    }
+    // Row 3: idle easing into happy, 80 ms apart
+    settled(f, MOOD_IDLE, 0.0f);
+    for (uint32_t ms = 1280; tile < 12; ms += 80) {
+        eyes_draw(f, MOOD_HAPPY, 0.0f, ms);
+        put(tile++, f);
+    }
+    // Row 4: a blink, 40 ms apart (the first comes 2 s after a reset)
+    eyes_reset();
+    for (uint32_t ms = 0; ms <= 1960; ms += 80) eyes_draw(f, MOOD_TURN, 0.0f, ms);
+    for (uint32_t ms = 2000; tile < 16; ms += 40) {
+        eyes_draw(f, MOOD_TURN, 0.0f, ms);
+        put(tile++, f);
+    }
+    // Row 5: the search sweep, 400 ms apart
+    settled(f, MOOD_SEARCH, 0.0f);
+    for (uint32_t ms = 1280, t = 0; tile < 20; ms += 80, t++) {
+        eyes_draw(f, MOOD_SEARCH, 0.0f, ms);
+        if (t % 5 == 0) put(tile++, f);
+    }
+
+    FILE *o = fopen(argv[1], "wb");
+    if (!o) return 1;
+    fprintf(o, "P5\n%d %d\n255\n", COLS * TW, ROWS * TH);
+    fwrite(sheet, 1, sizeof sheet, o);
+    fclose(o);
     return 0;
 }

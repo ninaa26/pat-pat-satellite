@@ -38,6 +38,9 @@ static float manual_target = 0.0f; // rad/s
 static bool logging = false;
 static int tele_period_ms = 0; // 0: off. Otherwise a TEL line this often, for the ground station
 static uint8_t frame[EYES_FRAME_BYTES];
+static mood_t current_mood = MOOD_IDLE; // what the eyes show now, for the telemetry
+static int mood_override = -1;  // `mood happy` holds one mood for a look; -1 picks it from what the satellite does
+static int screen_period_ms = 0; // `screen on`: send each frame to the ground station this often (0: off)
 static int low_battery_ticks = 0;
 static bool low_battery = false;
 static int beep_ticks = 0; // buzzer stays on while this counts down, one per control tick
@@ -229,6 +232,16 @@ static void run_command(char *line) {
         }
     } else if (!strcmp(word, "wifi")) {
         link_print_status();
+    } else if (!strcmp(word, "mood")) {
+        mood_override = -1;
+        for (int i = 0; arg && i < MOOD_COUNT; i++)
+            if (!strcmp(arg, eyes_mood_names[i])) mood_override = i;
+        printf("eyes: %s\n", mood_override < 0 ? "mood follows what the satellite does" : eyes_mood_names[mood_override]);
+    } else if (!strcmp(word, "screen")) {
+        int hz = arg2 ? atoi(arg2) : 4;
+        if (hz < 1) hz = 1;
+        if (hz > 12) hz = 12; // the OLED itself only gets 12 frames a second
+        screen_period_ms = arg && !strcmp(arg, "on") ? 1000 / hz : 0;
     } else if (!strcmp(word, "ping")) {
         printf("pong %lu\n", (unsigned long)to_ms_since_boot(get_absolute_time()));
     } else if (!strcmp(word, "beep")) {
@@ -237,7 +250,8 @@ static void run_command(char *line) {
         set_value(arg, arg2);
     } else {
         printf("commands: status, point, wheel <rpm>, stop, wings on|off, wing r|l <deg>, clear, log on|off, "
-               "calgyro, beep [ms], set <name> <value>, test [name], tele on [hz]|off, wifi, ping\n");
+               "calgyro, beep [ms], set <name> <value>, test [name], tele on [hz]|off, wifi, ping, "
+               "mood <idle|search|turn|happy|worried|startled|tired|fault|auto>, screen on [hz]|off\n");
     }
 }
 
@@ -299,12 +313,39 @@ static void wings_step(void) {
     if (servos_live[1]) servo_set(SERVO_LEFT, l);
 }
 
-static mood_t choose_mood(void) {
+static mood_t choose_mood(uint32_t ms) {
+    static uint32_t search_since;
+    bool searching = mode == MODE_POINT && point.state == POINT_SEARCH;
+    if (!searching) search_since = 0;
+    else if (!search_since) search_since = ms | 1u;
+
+    if (mood_override >= 0) return (mood_t)mood_override;
     if (motor.state == MOTOR_FAULT) return MOOD_FAULT;
     if (low_battery) return MOOD_TIRED;
-    if (mode != MODE_POINT) return MOOD_TURN;
+    if (fabsf(motor.speed) * RAD_TO_RPM > STARTLED_RPM) return MOOD_STARTLED;
+    if (mode == MODE_IDLE) return MOOD_IDLE;
+    if (mode == MODE_WHEEL) return MOOD_TURN;
     if (point.state == POINT_LOCKED) return MOOD_HAPPY;
-    return point.state == POINT_TURN ? MOOD_TURN : MOOD_SEARCH;
+    if (searching) return ms - search_since > WORRIED_AFTER_MS ? MOOD_WORRIED : MOOD_SEARCH;
+    return MOOD_TURN;
+}
+
+// "EYES <base64 of the 1024-byte frame>": the ground station draws exactly what the OLED shows
+static void screen_line(void) {
+    static const char digits[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    static char out[(EYES_FRAME_BYTES + 2) / 3 * 4 + 1];
+    int n = 0;
+    for (int i = 0; i < EYES_FRAME_BYTES; i += 3) {
+        uint32_t v = (uint32_t)frame[i] << 16;
+        if (i + 1 < EYES_FRAME_BYTES) v |= (uint32_t)frame[i + 1] << 8;
+        if (i + 2 < EYES_FRAME_BYTES) v |= frame[i + 2];
+        out[n++] = digits[(v >> 18) & 63];
+        out[n++] = digits[(v >> 12) & 63];
+        out[n++] = i + 1 < EYES_FRAME_BYTES ? digits[(v >> 6) & 63] : '=';
+        out[n++] = i + 2 < EYES_FRAME_BYTES ? digits[v & 63] : '=';
+    }
+    out[n] = 0;
+    printf("EYES %s\n", out);
 }
 
 static void log_line(uint32_t ms) {
@@ -322,7 +363,7 @@ static void tele_line(uint32_t ms) {
            "\"lux\":[%.0f,%.0f,%.0f],\"wing_uw\":[%.1f,%.1f],\"wing_mv\":[%.2f,%.2f],\"wing_deg\":[%.1f,%.1f],"
            "\"wing_state\":[\"%s\",\"%s\"],\"vbat\":%.2f,\"body\":%.1f,\"low_battery\":%d,"
            "\"seen\":{\"gyro\":%d,\"rear\":%d,\"left\":%d,\"right\":%d,\"adc\":%d,\"oled\":%d,\"body\":%d},"
-           "\"loop_us\":%lu,\"late\":%lu}\n",
+           "\"loop_us\":%lu,\"late\":%lu,\"mood\":\"%s\"}\n",
            (unsigned long)ms, mode_names[mode], point_names[point.state], state_names[motor.state],
            motor_fault_name(motor.fault), point.sun.error * RAD_TO_DEG, sensors.gyro * GYRO_SIGN,
            motor.speed * RAD_TO_RPM, motor.target * RAD_TO_RPM, motor.volts, motor.lux_left, motor.lux_right,
@@ -330,7 +371,8 @@ static void tele_line(uint32_t ms) {
            wing_right.angle_deg, wing_left.angle_deg, servos_live[0] ? wing_names[wing_right.state] : "limp",
            servos_live[1] ? wing_names[wing_left.state] : "limp", battery_volts(), sensors.body_angle * RAD_TO_DEG,
            low_battery, sensors.gyro_ok, sensors.rear_ok, motor.left_ok, motor.right_ok, sensors.adc_ok,
-           sensors.oled_ok, sensors.body_ok, (unsigned long)motor.worst_tick_us, (unsigned long)motor.overruns);
+           sensors.oled_ok, sensors.body_ok, (unsigned long)motor.worst_tick_us, (unsigned long)motor.overruns,
+           eyes_mood_names[current_mood]);
 }
 
 int main(void) {
@@ -377,7 +419,7 @@ int main(void) {
     };
     pointing_init(&point, &cfg);
 
-    eyes_draw(frame, MOOD_TURN, 0.0f, 1000);
+    eyes_draw(frame, MOOD_IDLE, 0.0f, to_ms_since_boot(get_absolute_time()));
     for (int page = 0; page < 8; page++) oled_send_page(frame, page);
 
     sensors_calibrate_gyro();
@@ -410,7 +452,15 @@ int main(void) {
         lights_and_sound(ms);
 
         // A strip every tick: a whole frame every 80 ms, 12 frames a second
-        if (page == 0) eyes_draw(frame, choose_mood(), point.sun.error / 0.8f, ms);
+        if (page == 0) {
+            current_mood = choose_mood(ms);
+            eyes_draw(frame, current_mood, point.sun.error / 0.8f, ms);
+            static uint32_t last_screen;
+            if (screen_period_ms && ms - last_screen >= (uint32_t)screen_period_ms) {
+                last_screen = ms;
+                screen_line();
+            }
+        }
         page = oled_send_page(frame, page);
 
         link_poll();

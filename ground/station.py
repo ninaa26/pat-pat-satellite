@@ -43,7 +43,7 @@ LOGS = HERE / "logs"
 
 TELE_COLUMNS = ["t", "mode", "point", "motor", "fault", "sun", "gyro", "wheel", "cmd", "volts", "lux_left",
                 "lux_right", "lux_rear", "wing_uw_r", "wing_uw_l", "wing_mv_r", "wing_mv_l", "wing_deg_r",
-                "wing_deg_l", "vbat", "body", "loop_us", "late"]
+                "wing_deg_l", "vbat", "body", "loop_us", "late", "mood"]
 
 
 def stamp():
@@ -216,7 +216,8 @@ class Link:
         self.args = args
         self.port = None
         link = "ble" if args.ble else "usb" if args.usb is not None else "wifi"
-        self.state = {"connected": False, "via": "", "link": link, "tele": None, "tests": [], "test_summary": None}
+        self.state = {"connected": False, "via": "", "link": link, "tele": None, "tests": [], "test_summary": None,
+                      "eyes": None}
         self.listeners = []
         self.lock = threading.Lock()
         LOGS.mkdir(exist_ok=True)
@@ -319,6 +320,10 @@ class Link:
             time.sleep(2)
 
     def handle(self, line):
+        if line.startswith("EYES "):  # the OLED's frame, base64: shown on the page, not logged
+            self.state["eyes"] = line[5:].strip()
+            self.emit("eyes", self.state["eyes"])
+            return
         if line.startswith("TEL "):
             try:
                 t = json.loads(line[4:])
@@ -329,7 +334,7 @@ class Link:
             row = [t.get("t"), t.get("mode"), t.get("point"), t.get("motor"), t.get("fault"), t.get("sun"),
                    t.get("gyro"), t.get("wheel"), t.get("cmd"), t.get("volts"), *t.get("lux", [None] * 3),
                    *t.get("wing_uw", [None] * 2), *t.get("wing_mv", [None] * 2), *t.get("wing_deg", [None] * 2),
-                   t.get("vbat"), t.get("body"), t.get("loop_us"), t.get("late")]
+                   t.get("vbat"), t.get("body"), t.get("loop_us"), t.get("late"), t.get("mood")]
             self.csv.write(",".join("" if v is None else str(v) for v in row) + "\n")
             return
         self.log.write(f"{datetime.now().isoformat(timespec='seconds')} < {line}\n")

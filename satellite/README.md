@@ -104,6 +104,8 @@ Any serial monitor over USB, for example `screen /dev/tty.usbmodem* 115200`.
 | `tele on 10` / `tele off` | `TEL {json}` lines at 10 Hz, for the ground station |
 | `wifi` | Wi-Fi and Bluetooth: mode, address, signal, whether a ground station is connected |
 | `ping` | Replies `pong <ms since boot>` |
+| `mood happy` / `mood auto` | Holds the eyes in one mood to look at it; `auto` goes back to following the satellite |
+| `screen on 4` / `screen off` | Sends the OLED's picture to the ground station 4 times a second (`EYES <base64>` lines) |
 
 It does not start by itself at power-on. Set `AUTO_POINT` to 1 in `src/config.h` for the demo.
 
@@ -133,6 +135,24 @@ broadcasts `PATPAT <ip> 4242 free|busy` on UDP port 4243 once a second, so the g
 
 The radio (Wi-Fi and BTstack) is polled from the core 0 loop (`pico_cyw43_arch_lwip_poll`), so core 1's motor loop
 is untouched.
+
+## Eyes
+
+The OLED shows two eyes (`src/eyes.c`). Their mood follows what the satellite is doing:
+
+| Mood | When | Looks |
+| --- | --- | --- |
+| idle | resting | glances around every few seconds |
+| search | pointing, no light yet | sweep side to side |
+| worried | searching over 10 s (`WORRIED_AFTER_MS`) | lids slope down at the outer corners |
+| turn | turning toward the light, or a manual wheel run | open, looking toward the light |
+| happy | facing the light | smiling arches |
+| startled | wheel over 1500 rpm (`STARTLED_RPM`) | big round eyes, no blinking |
+| tired | battery low | half shut |
+| fault | motor fault | crosses |
+
+Shapes ease into each other over about 100 ms, the eyes blink every 2.5 to 5.5 s (sometimes twice), and the eye on the
+side they look toward grows a little. `test/run.sh` draws every mood into `build-test/eyes.pgm`.
 
 ## Self-tests
 
@@ -211,7 +231,7 @@ on how fast the sun moves relative to the satellite.
 | Ground station against a pretend satellite (`ground/fake_sat.py`) | Connects, telemetry, tests, page |
 | Maths: duty cycles, encoder wrap, torque direction for any wiring order and mounting | 3980 checks pass |
 | Closed loop: real firmware control code on the Studio physics | 15 scenarios, 5 noise seeds each, all pass |
-| Eyes | Rendered to images and looked at |
+| Eyes | Every mood, the easing and a blink rendered to a picture and looked at; also shown live on the ground station page from the pretend satellite |
 | Sensor drivers, I2C, PWM, motor driver, multicore timing, Wi-Fi, self-tests | **Not tested. Needs hardware** |
 
 Simulated results, from the same run the checks use (time is the last moment over 5° off):

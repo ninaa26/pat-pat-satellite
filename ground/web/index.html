@@ -65,6 +65,10 @@
   .dot.on { background: var(--ok); }
   .dot.off { background: var(--crit); }
   aside .foot { margin-top: auto; }
+  /* the OLED, drawn pixel for pixel: ivory on espresso, the palette's two ends */
+  #eyes { width: 100%; height: auto; aspect-ratio: 2 / 1; image-rendering: pixelated; background: #251c16;
+          border-radius: 6px; display: block; }
+  select.field { width: 100%; }
 
   /* page head: the answer in words */
   .head { margin: 32px 0 48px; max-width: 760px; }
@@ -138,6 +142,21 @@
         <li><span class="k">Motor</span><span id="sMotor">–</span></li>
         <li><span class="k">Battery</span><span id="sBatt">–</span></li>
       </ul>
+    </div>
+
+    <div>
+      <p class="label">Screen</p>
+      <canvas id="eyes" width="128" height="64" aria-label="What the satellite's screen shows"></canvas>
+      <div class="row" style="margin:8px 0 0">
+        <button class="btn" id="eyesBtn" onclick="toggleEyes()">Show the screen</button>
+        <select id="mood" class="field" aria-label="Mood" onchange="cmd('mood ' + this.value)">
+          <option value="auto">Mood: automatic</option>
+          <option value="idle">Idle</option><option value="search">Searching</option><option value="turn">Turning</option>
+          <option value="happy">Happy</option><option value="worried">Worried</option><option value="startled">Startled</option>
+          <option value="tired">Tired</option><option value="fault">Fault</option>
+        </select>
+      </div>
+      <p class="caption" id="moodNow">Mood –</p>
     </div>
 
     <div>
@@ -384,6 +403,7 @@ function tele(t) {
   $('cWdeg').textContent = t.wing_deg.map(v => f(v)).join(' · ');
   $('cWstate').textContent = 'Right ' + t.wing_state[0] + ' · left ' + t.wing_state[1];
 
+  if (t.mood) $('moodNow').textContent = 'Mood now: ' + t.mood;
   $('sMode').textContent = {idle: 'Resting', wheel: 'Spinning the wheel', point: 'Facing the light'}[t.mode] || t.mode;
   if (t.motor === 'fault') badge($('sMotor'), 'Stopped', 'crit');
   else badge($('sMotor'), t.motor === 'running' ? 'Running' : t.motor === 'aligning' ? 'Lining up' : 'Off', t.motor === 'running' ? 'ok' : '');
@@ -396,6 +416,24 @@ function tele(t) {
   const item = (ok, n) => `<li><span><span class="dot ${ok ? 'on' : 'off'}"></span>${n}</span><span class="k">${ok ? 'Yes' : 'No'}</span></li>`;
   $('dots').innerHTML = names.map(([k, n]) => item(t.seen[k], n)).join('') + item(wheelOk, 'Wheel encoder');
   headline();
+}
+
+// --- the screen
+let eyesOn = false;
+function toggleEyes() {
+  eyesOn = !eyesOn;
+  cmd(eyesOn ? 'screen on ' + (linkKind === 'ble' ? 2 : 6) : 'screen off');
+  $('eyesBtn').textContent = eyesOn ? 'Stop showing' : 'Show the screen';
+}
+function drawEyes(b64) {
+  const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  const g = $('eyes').getContext('2d'), img = g.createImageData(128, 64);
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 128; x++) {
+    const on = (bytes[x + (y >> 3) * 128] >> (y & 7)) & 1, i = (y * 128 + x) * 4;
+    const c = on ? [248, 244, 238] : [37, 28, 22];
+    img.data[i] = c[0]; img.data[i + 1] = c[1]; img.data[i + 2] = c[2]; img.data[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
 }
 
 // --- tests
@@ -428,10 +466,11 @@ function start() {
   es.onmessage = e => {
     const m = JSON.parse(e.data), d = m.data;
     switch (m.kind) {
-      case 'state': linkKind = d.link || 'wifi'; setConnected(d.connected, d.via); if (d.tele) tele(d.tele);
+      case 'state': linkKind = d.link || 'wifi'; setConnected(d.connected, d.via); if (d.eyes) drawEyes(d.eyes); if (d.tele) tele(d.tele);
         clearTests(); (d.tests || []).forEach(testRow); if (d.test_summary) summary(d.test_summary); break;
       case 'status': setConnected(d.connected, d.via); break;
       case 'tele': tele(d); break;
+      case 'eyes': drawEyes(d); break;
       case 'line': if (!d.startsWith('TEST ')) out(d); break;
       case 'sent': out('> ' + d, 'sent'); break;
       case 'info': out(d, 'info'); break;

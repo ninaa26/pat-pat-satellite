@@ -94,6 +94,10 @@
 #define DARK_LUX 80.0f         // ASSUMED: below this on every sensor there is no sun
 #define AUTO_POINT 0           // 1 starts pointing by itself at power-on, with no laptop attached
 
+// --- Eyes ------------------------------------------------------------------------------------------
+#define STARTLED_RPM 1500.0f   // wheel faster than this: big round eyes
+#define WORRIED_AFTER_MS 10000 // searching this long with no light found: worried eyes
+
 // --- Solar wings ------------------------------------------------------------------------------------
 // Each wing's two cells are in series (inner + to outer -) across a 47 ohm load, so the dimmer cell sets the current
 // (about 2 V at most in full sun, under the ADS1115's 3.6 V limit). The ADS1115 reads the load's voltage through a 10k guard:

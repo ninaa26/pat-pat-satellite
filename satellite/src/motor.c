@@ -91,6 +91,12 @@ static bool encoder_setup(void) {
     if (i2c_write_timeout_us(I2C_BUS, ADDR_AS5600, conf, 3, false, I2C_TIMEOUT_US) != 3) return false;
     uint8_t status;
     if (!read_reg(ADDR_AS5600, AS5600_STATUS, &status, 1)) return false;
+    uint8_t agc_mag[3];
+    if (read_reg(ADDR_AS5600, 0x1A, agc_mag, 3)) { // AGC, then MAGNITUDE high and low
+        motor.enc_agc = agc_mag[0];
+        motor.enc_magnitude = (uint16_t)(((agc_mag[1] & 0x0F) << 8) | agc_mag[2]);
+    }
+    motor.enc_status = status;
     if (!(status & AS5600_MAGNET_FOUND)) {
         motor.fault = FAULT_NO_MAGNET;
         return false;
@@ -118,6 +124,7 @@ typedef enum { ALIGN_START, ALIGN_SWEEP, ALIGN_END, ALIGN_ZERO } align_step_t;
 
 static struct {
     uint16_t raw, last_raw;
+    bool have_angle; // last_raw holds a real reading from a set-up encoder
     int encoder_fails;
     float speed;
     int32_t window_counts;
@@ -144,6 +151,9 @@ static struct {
 
 static void fail(motor_fault_t why) {
     driver_enable(false);
+    if (motor.state == MOTOR_FAULT) return; // keep the first cause; later ones are usually its knock-on effects
+    motor.fault_tick = motor.ticks;
+    motor.fault_speed = m.speed;
     motor.fault = why;
     motor.state = MOTOR_FAULT;
 }
@@ -238,7 +248,8 @@ static void clear_fault(void) {
     m.speed = 0.0f;
     m.window_counts = 0;
     m.encoder_fails = 0;
-    if (encoder_setup() && read_raw_angle(&m.last_raw)) {
+    m.have_angle = encoder_setup() && read_raw_angle(&m.last_raw);
+    if (m.have_angle) {
         motor.state = MOTOR_OFF;
     } else {
         if (motor.fault == FAULT_NONE) motor.fault = FAULT_NO_ENCODER;
@@ -263,7 +274,7 @@ static void tick(void) {
     check_core0();
 
     uint16_t raw;
-    if (read_raw_angle(&raw)) {
+    if (m.have_angle && read_raw_angle(&raw)) {
         int16_t d = counts_delta(raw, m.last_raw);
         m.last_raw = raw;
         m.raw = raw;
@@ -341,6 +352,8 @@ void motor_start(void) {
     i2c_init(I2C_BUS, I2C_HZ);
     gpio_set_function(PIN_SDA1, GPIO_FUNC_I2C);
     gpio_set_function(PIN_SCL1, GPIO_FUNC_I2C);
+    gpio_pull_up(PIN_SDA1); // weak backup for boards without their own pull-ups
+    gpio_pull_up(PIN_SCL1);
 
     motor.vbus = VBAT_NOMINAL;
     m.pi.kp = WHEEL_KP;
@@ -351,9 +364,14 @@ void motor_start(void) {
     m.limits.lambda = m.lambda;
     m.limits.vmax = VBAT_NOMINAL / 1.732f * 0.95f;
 
-    bool encoder_ok = encoder_setup();
-    if (encoder_ok) encoder_ok = read_raw_angle(&m.raw);
+    bool encoder_ok = false;
+    for (int i = 0; i < 5 && !encoder_ok; i++) { // the first transaction after power-up can fail
+        if (i) sleep_ms(20);
+        encoder_ok = encoder_setup() && read_raw_angle(&m.raw);
+    }
+    if (encoder_ok) motor.fault = FAULT_NONE; // a retry that worked clears an earlier "no magnet"
     m.last_raw = m.raw;
+    m.have_angle = encoder_ok;
     motor.left_ok = light_setup(ADDR_BH_FRONT_LEFT);
     motor.right_ok = light_setup(ADDR_BH_FRONT_RIGHT);
     if (!encoder_ok) {

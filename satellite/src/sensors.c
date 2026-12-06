@@ -41,6 +41,12 @@
 #define ADS_UP_RANGE 29000   // over this, use the next bigger range
 #define ADS_DOWN_RANGE 7000  // under this, the next smaller range still fits it with room (x2 is 14000)
 
+// AS5600 (bottom, body angle)
+#define AS5600_STATUS 0x0B
+#define AS5600_RAW_ANGLE 0x0C
+#define AS5600_MAGNET_FOUND 0x20
+#define AS5600_TO_RAD (6.2831853f / 4096.0f)
+
 #define BH_POWER_ON 0x01
 #define BH_CONTINUOUS_LOW_RES 0x13
 #define BH_LUX_PER_COUNT (1.0f / 1.2f)
@@ -144,6 +150,20 @@ void sensors_read_rear(void) {
     if (sensors.rear_ok) sensors.lux_rear = (float)((b[0] << 8) | b[1]) * BH_LUX_PER_COUNT;
 }
 
+static bool body_status(void) {
+    uint8_t reg = AS5600_STATUS, st;
+    if (i2c_write_timeout_us(I2C_BUS, ADDR_AS5600_BODY, &reg, 1, true, TIMEOUT_US) != 1) return false;
+    if (i2c_read_timeout_us(I2C_BUS, ADDR_AS5600_BODY, &st, 1, false, TIMEOUT_US) != 1) return false;
+    sensors.body_magnet = (st & AS5600_MAGNET_FOUND) != 0;
+    return true;
+}
+
+void sensors_read_body(void) {
+    int16_t raw;
+    sensors.body_ok = read16(ADDR_AS5600_BODY, AS5600_RAW_ANGLE, &raw);
+    if (sensors.body_ok) sensors.body_angle = (float)(raw & 0x0FFF) * AS5600_TO_RAD;
+}
+
 static float range_volts(int pga) {
     return 4.096f / (float)(1 << (pga - 1));
 }
@@ -223,6 +243,8 @@ void sensors_init(void) {
     i2c_init(I2C_BUS, I2C_HZ);
     gpio_set_function(PIN_SDA0, GPIO_FUNC_I2C);
     gpio_set_function(PIN_SCL0, GPIO_FUNC_I2C);
+    gpio_pull_up(PIN_SDA0); // weak backup for boards without their own pull-ups
+    gpio_pull_up(PIN_SCL0);
 
     sensors.gyro_ok = write8(ADDR_MPU, MPU_PWR_MGMT_1, 0x01); // wake up, clock from the gyro
     write8(ADDR_MPU, MPU_SMPLRT_DIV, 9);                      // 100 samples/s
@@ -231,6 +253,9 @@ void sensors_init(void) {
 
     uint8_t on = BH_POWER_ON, mode = BH_CONTINUOUS_LOW_RES;
     sensors.rear_ok = write_bytes(ADDR_BH_REAR, &on, 1) && write_bytes(ADDR_BH_REAR, &mode, 1);
+
+    sensors.body_ok = body_status();
+    if (sensors.body_ok) sensors_read_body();
 
     sensors.adc_ok = ads_start(ADS_BATTERY_CH, ADS_BATTERY_PGA);
     pending = sensors.adc_ok ? (ads_job_t){ADS_BATTERY_CH, ADS_BATTERY_PGA} : (ads_job_t){-1, 0};

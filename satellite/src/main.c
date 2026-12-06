@@ -11,6 +11,7 @@
 #include "config.h"
 #include "eyes.h"
 #include "foc_math.h"
+#include "hardware/gpio.h"
 #include "motor.h"
 #include "pico/stdlib.h"
 #include "pointing.h"
@@ -36,12 +37,36 @@ static bool logging = false;
 static uint8_t frame[EYES_FRAME_BYTES];
 static int low_battery_ticks = 0;
 static bool low_battery = false;
+static int beep_ticks = 0; // buzzer stays on while this counts down, one per control tick
+
+static void beep(int ms) {
+    beep_ticks = ms * POINT_HZ / 1000;
+    if (beep_ticks < 1) beep_ticks = 1;
+    gpio_put(PIN_BUZZER, BUZZER_ON);
+}
+
+// Status LED: slow blink idle, fast blink on a fault or low battery, steady on while locked on the sun.
+// Buzzer: a beep at start, on a motor fault and when the battery runs low.
+static void lights_and_sound(uint32_t ms) {
+    bool on;
+    if (motor.state == MOTOR_FAULT || low_battery) on = (ms / 125) % 2;
+    else if (mode == MODE_POINT && point.state == POINT_LOCKED) on = true;
+    else on = (ms / 500) % 2;
+    gpio_put(PIN_LED, on);
+
+    static bool faulted = false;
+    bool fault = motor.state == MOTOR_FAULT;
+    if (fault && !faulted) beep(400);
+    faulted = fault;
+
+    if (beep_ticks > 0 && --beep_ticks == 0) gpio_put(PIN_BUZZER, !BUZZER_ON);
+}
 
 static float battery_volts(void) {
     return sensors.battery_ok ? sensors.vbat : 0.0f;
 }
 
-// Motor needs the 3S pack: USB alone powers the Pico but not the driver.
+// Motor needs the battery: USB alone powers the Pico but not the driver.
 static bool battery_ready(void) {
     if (battery_volts() >= VBAT_PRESENT && !low_battery) return true;
     printf("refused: no battery reading above %.1f V (now %.2f V)\n", VBAT_PRESENT, battery_volts());
@@ -92,6 +117,8 @@ static void print_status(void) {
            sensors.gyro * GYRO_SIGN, motor.speed * RAD_TO_RPM, motor.target * RAD_TO_RPM);
     printf("light left %.0f right %.0f rear %.0f lux\n", motor.lux_left, motor.lux_right, sensors.lux_rear);
     printf("battery %.2f V\n", battery_volts());
+    printf("body angle %.1f deg on the stand, bottom encoder %s\n", sensors.body_angle * RAD_TO_DEG,
+           !sensors.body_ok ? "not answering" : sensors.body_magnet ? "sees the magnet" : "answers, no magnet");
     printf("wing right %.2f mV (%.0f uW) at %.0f deg, %s, range %.3f V%s\n", sensors.wing_right_mv,
            sensors.wing_right_uw, wing_right.angle_deg, servos_live[0] ? wing_names[wing_right.state] : "limp",
            sensors.wing_right_range, sensors.wing_right_clipped ? ", CLIPPED" : "");
@@ -99,10 +126,16 @@ static void print_status(void) {
            sensors.wing_left_uw, wing_left.angle_deg, servos_live[1] ? wing_names[wing_left.state] : "limp",
            sensors.wing_left_range, sensors.wing_left_clipped ? ", CLIPPED" : "");
     printf("alignment: %d pole pairs, direction %d\n", motor.pole_pairs_seen, motor.direction);
+    printf("encoder: magnet %s%s%s, agc %u of 255, magnitude %u\n", (motor.enc_status & 0x20) ? "found" : "not found",
+           (motor.enc_status & 0x10) ? ", too weak (move closer)" : "", (motor.enc_status & 0x08) ? ", too strong (move away)" : "",
+           motor.enc_agc, motor.enc_magnitude);
+    if (motor.fault != FAULT_NONE)
+        printf("fault tripped at tick %lu (%.2f s), speed %.0f rpm\n", (unsigned long)motor.fault_tick,
+               motor.fault_tick * FOC_PERIOD_US * 1e-6f, motor.fault_speed / RPM_TO_RAD);
     printf("motor loop: worst %lu us of %d, %lu late\n", (unsigned long)motor.worst_tick_us, FOC_PERIOD_US,
            (unsigned long)motor.overruns);
-    printf("seen: gyro %d rear %d left %d right %d adc %d oled %d\n", sensors.gyro_ok, sensors.rear_ok,
-           motor.left_ok, motor.right_ok, sensors.adc_ok, sensors.oled_ok);
+    printf("seen: gyro %d rear %d left %d right %d adc %d oled %d body %d\n", sensors.gyro_ok, sensors.rear_ok,
+           motor.left_ok, motor.right_ok, sensors.adc_ok, sensors.oled_ok, sensors.body_ok);
 }
 
 // Named numbers the `set` command can change without a rebuild. Lost at power-off.
@@ -171,7 +204,7 @@ static void run_command(char *line) {
         motor.clear_fault = true;
     } else if (!strcmp(word, "log")) {
         logging = arg && !strcmp(arg, "on");
-        if (logging) printf("ms,mode,sun_deg,gyro,wheel_rpm,cmd_rpm,left,right,rear,wr_uw,wl_uw,wr_deg,wl_deg,vbat\n");
+        if (logging) printf("ms,mode,sun_deg,gyro,wheel_rpm,cmd_rpm,left,right,rear,wr_uw,wl_uw,wr_deg,wl_deg,vbat,body_deg\n");
     } else if (!strcmp(word, "calgyro")) {
         if (mode != MODE_IDLE) {
             printf("refused: stop first, this takes a second and keep it still\n"); // the motor would trip
@@ -179,11 +212,13 @@ static void run_command(char *line) {
             sensors_calibrate_gyro();
             printf("gyro bias %.4f rad/s\n", sensors.gyro_bias);
         }
+    } else if (!strcmp(word, "beep")) {
+        beep(arg ? atoi(arg) : 200);
     } else if (!strcmp(word, "set")) {
         set_value(arg, arg2);
     } else {
         printf("commands: status, point, wheel <rpm>, stop, wings on|off, wing r|l <deg>, clear, log on|off, "
-               "calgyro, set <name> <value>\n");
+               "calgyro, beep [ms], set <name> <value>\n");
     }
 }
 
@@ -210,6 +245,7 @@ static void check_battery(void) {
     if (low_battery_ticks > LOW_BATTERY_TICKS && !low_battery) {
         low_battery = true;
         stop();
+        beep(1000);
         printf("battery low, motor off\n");
     }
     if (v >= VBAT_PRESENT) motor.vbus = v;
@@ -253,14 +289,20 @@ static mood_t choose_mood(void) {
 }
 
 static void log_line(uint32_t ms) {
-    printf("%lu,%d,%.2f,%.4f,%.0f,%.0f,%.0f,%.0f,%.0f,%.1f,%.1f,%.1f,%.1f,%.2f\n", (unsigned long)ms, mode,
+    printf("%lu,%d,%.2f,%.4f,%.0f,%.0f,%.0f,%.0f,%.0f,%.1f,%.1f,%.1f,%.1f,%.2f,%.1f\n", (unsigned long)ms, mode,
            point.sun.error * RAD_TO_DEG, sensors.gyro * GYRO_SIGN, motor.speed * RAD_TO_RPM,
            motor.target * RAD_TO_RPM, motor.lux_left, motor.lux_right, sensors.lux_rear, sensors.wing_right_uw,
-           sensors.wing_left_uw, wing_right.angle_deg, wing_left.angle_deg, battery_volts());
+           sensors.wing_left_uw, wing_right.angle_deg, wing_left.angle_deg, battery_volts(),
+           sensors.body_angle * RAD_TO_DEG);
 }
 
 int main(void) {
     stdio_init_all();
+    gpio_init(PIN_LED);
+    gpio_set_dir(PIN_LED, GPIO_OUT);
+    gpio_init(PIN_BUZZER);
+    gpio_set_dir(PIN_BUZZER, GPIO_OUT);
+    gpio_put(PIN_BUZZER, !BUZZER_ON);
     sleep_ms(500); // let the sensors power up
 
     sensors_init();
@@ -311,6 +353,7 @@ int main(void) {
     start_pointing();
 #endif
 
+    beep(150); // ready
     absolute_time_t next = get_absolute_time();
     uint32_t tick = 0;
     int page = 0;
@@ -321,10 +364,12 @@ int main(void) {
         motor.core0_alive = tick;
         sensors_read_gyro();
         if (tick % 2 == 0) sensors_read_rear();
+        else sensors_read_body();
         sensors_read_adc();
         check_battery();
         control_step();
         wings_step();
+        lights_and_sound(ms);
 
         // A strip every tick: a whole frame every 80 ms, 12 frames a second
         if (page == 0) eyes_draw(frame, choose_mood(), point.sun.error / 0.8f, ms);

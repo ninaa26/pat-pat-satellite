@@ -4,11 +4,11 @@
 // Measure them on the bench and change them here (or live with the `set` serial command).
 #pragma once
 
-// --- Pico 2 W pins, matching the Studio wiring ---------------------------------------------------
-// I2C0 (core 0): MPU-6050, ADS1115, rear BH1750, OLED
+// --- Pico 2 W pins, matching the top-drawer perfboard (ece-satellite/boards/top-drawer) ----------
+// I2C0 (core 0): MPU-6050, ADS1115, rear BH1750, OLED, bottom AS5600 (body angle on the stand)
 #define PIN_SDA0 0
 #define PIN_SCL0 1
-// I2C1 (core 1): AS5600, the two front BH1750s
+// I2C1 (core 1): wheel AS5600 under the motor, the two front BH1750s
 #define PIN_SDA1 10
 #define PIN_SCL1 11
 // SimpleFOC Mini
@@ -21,13 +21,18 @@
 // Wing servos (MG90S): both on PWM slice 6, which the motor does not use. Their 5 V comes from the converter, not the Pico
 #define PIN_SERVO_RIGHT 12
 #define PIN_SERVO_LEFT 13
+#define PIN_LED 8     // status LED D2, through 330 ohm
+#define PIN_BUZZER 14 // active buzzer module BZ1, S pin
+#define BUZZER_ON 1   // ASSUMED: the module sounds when S is high. Set 0 if it beeps all the time and stops on a beep
+// Reset button SW1 pulls RUN low; no GPIO.
 
 // --- I2C addresses ---------------------------------------------------------------------------------
 #define ADDR_MPU 0x68
 #define ADDR_ADS 0x48
 #define ADDR_BH_REAR 0x23
 #define ADDR_OLED 0x3C
-#define ADDR_AS5600 0x36
+#define ADDR_AS5600 0x36      // wheel encoder, on I2C1
+#define ADDR_AS5600_BODY 0x36 // bottom encoder, on I2C0: same chip and address, so it needs the other bus
 #define ADDR_BH_FRONT_RIGHT 0x23 // on I2C1
 #define ADDR_BH_FRONT_LEFT 0x5C  // on I2C1
 
@@ -52,9 +57,10 @@
 #define SENSOR_LATENCY_S 0.0003f  // ASSUMED: AS5600 filter plus the I2C read
 
 // --- Battery ---------------------------------------------------------------------------------------
-#define VBAT_NOMINAL 11.1f
+#define BATTERY_CELLS 2      // LiPo cells in series: 2 for the HRB 2S 2200 on the bench, 3 for a 3S pack
+#define VBAT_NOMINAL (3.7f * BATTERY_CELLS)
 #define VBAT_DIVIDER (122.0f / 22.0f) // 100k over 22k
-#define VBAT_CUTOFF 9.9f   // 3.3 V per cell
+#define VBAT_CUTOFF (3.3f * BATTERY_CELLS)
 #define VBAT_PRESENT 5.0f  // under this there is no battery, only USB
 
 // --- Satellite. ASSUMED: from the CAD and the simulator -------------------------------------------

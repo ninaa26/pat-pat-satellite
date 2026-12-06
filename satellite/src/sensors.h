@@ -1,10 +1,14 @@
-// The slower sensors on I2C0, plus the OLED. All of it runs on core 0.
+// The slower sensors on I2C0, plus the OLED and the bottom AS5600. All of it runs on core 0.
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
 
 typedef struct {
-    bool gyro_ok, rear_ok, adc_ok, battery_ok, oled_ok;
+    bool gyro_ok, rear_ok, adc_ok, battery_ok, oled_ok, body_ok;
+    // Bottom AS5600: the body's angle against the magnet on the stand's fixed axle, 0..2 pi. Zero is wherever the
+    // magnet happened to be glued; body_magnet says whether the chip sees it at all
+    float body_angle;
+    bool body_magnet;
     float gyro;      // rad/s, bias removed, not yet signed for the satellite
     float gyro_bias; // rad/s
     float lux_rear;
@@ -22,6 +26,7 @@ void sensors_init(void);
 void sensors_calibrate_gyro(void); // keep the satellite still for this second
 void sensors_read_gyro(void);      // every control step
 void sensors_read_rear(void);      // about every 20 ms
+void sensors_read_body(void);      // about every 20 ms, between the rear sensor reads
 void sensors_read_adc(void);       // every control step: reads one ADS1115 channel and starts the next
 void sensors_read_adc_all(void);   // all three channels now, waiting for each. At start-up
 

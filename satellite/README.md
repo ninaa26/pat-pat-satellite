@@ -13,7 +13,7 @@ and put it in the prompt log. See "Course notes" before handing any of it in.
 | | Core 1, `motor.c` | Core 0, `main.c` |
 | --- | --- | --- |
 | Rate | 5 kHz motor, 1 kHz wheel speed | 100 Hz |
-| Bus | I2C1: AS5600, two front light sensors | I2C0: gyro, rear light, ADS1115 (wings, battery), OLED; PWM to the wing servos |
+| Bus | I2C1: wheel AS5600, two front light sensors | I2C0: gyro, rear light, ADS1115 (wings, battery), OLED, bottom AS5600; PWM to the wing servos; LED, buzzer |
 | Job | Keep the wheel at the speed asked for | Work out what speed to ask for |
 
 They are on separate cores because a bus can only be used by one core at a time, and the motor must never
@@ -40,11 +40,34 @@ wait for the OLED.
   back with a smaller step. It ends up rocking a few degrees round the peak, which costs under 0.5 % of the
   power. Below `WING_DARK_UW` it holds still, and sweeps again when light comes back. The servos (GP12 right,
   GP13 left, 50 Hz) stay limp until told an angle, so the wings do not jump at power-on.
+- **Body angle** (bottom AS5600, I2C0, read every 20 ms). It sits in the bottom of the frame over a magnet on
+  the stand's fixed axle, so it gives the satellite's true angle on the stand. Both AS5600s are 0x36, which is
+  why this one is on the other bus. `status` and the log show it; the pointing does not use it yet.
+- **LED and buzzer.** The status LED (GP8) blinks slowly when idle, fast on a fault or low battery, and stays
+  on while locked on the sun. The buzzer (GP14) beeps at start, on a motor fault and when the battery runs
+  low; `beep [ms]` sounds it by hand. If it beeps all the time and goes quiet on a beep, set `BUZZER_ON` to 0.
 - **At startup** the motor turns its field once to learn its direction and check the pole count, then pulls
   onto zero to learn the angle offset. The wheel twitches for about 3 s. That is normal.
 
 Motor shutoffs: AS5600 lost, no magnet, rotor did not move, wrong pole count, driver fault, over 2600 rpm,
-stalled, main loop stopped, battery under 9.9 V.
+stalled, main loop stopped, battery under 3.3 V per cell.
+
+## Pins (top-drawer perfboard, ece-satellite/boards/top-drawer)
+
+| Pico pin | GPIO | To |
+| --- | --- | --- |
+| 1, 2 | GP0, GP1 | I2C0 SDA, SCL: MPU-6050, ADS1115, rear BH1750 (J6), OLED (J5), bottom AS5600 (J18) |
+| 4-7, 9 | GP2-GP6 | SimpleFOC IN1, IN2, IN3, EN, nFT |
+| 11 | GP8 | Status LED (D2, 330 Ω) |
+| 14, 15 | GP10, GP11 | I2C1 SDA, SCL: wheel AS5600 (J7), front BH1750s (J8 right 0x23, J15 left 0x5C) |
+| 16, 17 | GP12, GP13 | Servo right (J9), left (J10) |
+| 19 | GP14 | Buzzer (BZ1, S) |
+| 20 | GP15 | MPU-6050 INT (not used yet) |
+| 30 | RUN | Reset button (SW1) |
+| 36 | 3V3 | Every 3.3 V board |
+| 39 | VSYS | 5 V from the converter (J1) through D1 |
+
+ADS1115: A0 battery (100k over 22k), A1 right wing, A3 left wing (each over 47 Ω, through 10k).
 
 ## Build and flash
 

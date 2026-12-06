@@ -17,6 +17,7 @@ add_executable(satellite
     src/wings.c
     src/link.c
     src/selftest.c
+    src/ble.c
 )
 
 target_compile_options(satellite PRIVATE -Wall -Wextra)
@@ -35,13 +36,19 @@ if (PICO_CYW43_SUPPORTED)
     target_sources(satellite PRIVATE src/dhcpserver.c)
     target_link_libraries(satellite pico_cyw43_arch_lwip_poll)
     target_compile_definitions(satellite PRIVATE LINK_HAS_WIFI=1 CYW43_HOST_NAME="patpat")
+    # Bluetooth LE (ble.c) on the same radio, so the Mac can stay on its own Wi-Fi. btstack_config.h is in src/.
+    target_link_libraries(satellite pico_btstack_ble pico_btstack_cyw43)
+    target_compile_definitions(satellite PRIVATE LINK_HAS_BLE=1)
+    pico_btstack_make_gatt_header(satellite PRIVATE ${CMAKE_CURRENT_LIST_DIR}/src/patpat.gatt)
+    suppress_btstack_warnings()
+    set_source_files_properties(${PICO_BTSTACK_PATH}/src/ble/sm.c PROPERTIES COMPILE_OPTIONS "-Wno-unused-function")
     # To join your own network instead of making one: copy wifi.example.cmake to wifi.local.cmake (kept out of git)
     include(${CMAKE_CURRENT_LIST_DIR}/wifi.local.cmake OPTIONAL)
     if (WIFI_SSID)
         target_compile_definitions(satellite PRIVATE WIFI_SSID="${WIFI_SSID}" WIFI_PASSWORD="${WIFI_PASSWORD}")
     endif()
 else()
-    target_compile_definitions(satellite PRIVATE LINK_HAS_WIFI=0)
+    target_compile_definitions(satellite PRIVATE LINK_HAS_WIFI=0 LINK_HAS_BLE=0)
 endif()
 
 # Serial over the USB cable, not the UART pins

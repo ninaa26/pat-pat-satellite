@@ -18,18 +18,39 @@ import time
 TCP_PORT = 4242
 BEACON_PORT = 4243
 
+# (test group, check name, verdict, detail): the same names and wording the firmware's selftest.c prints
 TESTS = [
-    ("i2c", "PASS", "I2C0: MPU-6050 0x68, ADS1115 0x48, rear BH1750 0x23, OLED 0x3C, bottom AS5600 0x36"),
-    ("imu", "PASS", "WHO_AM_I 0x68, drift 0.004 deg/s, noise 0.03 deg/s"),
-    ("adc", "WARN", "battery 0.00 V (on USB?), right wing 312 mV, left wing 298 mV"),
-    ("light", "PASS", "rear 212 lux, front left 340 lux, front right 355 lux"),
-    ("enc", "PASS", "wheel magnet found, agc 128; body magnet found, agc 121"),
-    ("driver", "PASS", "nFT high (no fault), worst loop 410 us, 0 late"),
-    ("wifi", "PASS", "access point PatPat-Sat, 192.168.4.1, 1 client"),
-    ("oled", "LOOK", "white for 1 s, then a checkerboard: did you see both?"),
-    ("led", "LOOK", "3 blinks: did you see them?"),
-    ("buzzer", "LOOK", "3 beeps: did you hear them?"),
+    ("i2c", "i2c0.68", "PASS", "MPU-6050 answers at 0x68"),
+    ("i2c", "i2c0.48", "PASS", "ADS1115 answers at 0x48"),
+    ("i2c", "i2c0.23", "PASS", "rear BH1750 (J6) answers at 0x23"),
+    ("i2c", "i2c0.3c", "PASS", "OLED (J5) answers at 0x3C"),
+    ("i2c", "i2c0.36", "PASS", "bottom AS5600 (J18/J19) answers at 0x36"),
+    ("imu", "imu.id", "PASS", "WHO_AM_I 0x68, a real MPU-6050"),
+    ("imu", "imu.int", "PASS", "INT on GP15 follows the gyro's data-ready"),
+    ("imu", "imu.gyro", "PASS", "held still: drift 0.04 deg/s, noise 0.031 deg/s"),
+    ("adc", "adc", "PASS", "ADS1115 converting"),
+    ("adc", "adc.battery", "PASS", "7.62 V (2 cells, 3.81 V each)"),
+    ("adc", "adc.wing_right", "PASS", "A1 312.00 mV, 2071 uW, range 0.512 V; shine a light on it and run again: should rise"),
+    ("adc", "adc.wing_left", "PASS", "A3 298.00 mV, 1889 uW, range 0.512 V; shine a light on it and run again: should rise"),
+    ("light", "light.rear", "PASS", "212 lux"),
+    ("light", "light.front_right", "PASS", "355 lux"),
+    ("light", "light.front_left", "PASS", "340 lux"),
+    ("enc", "enc.wheel", "PASS", "magnet good: agc 128 of 255, magnitude 1980"),
+    ("enc", "enc.body", "PASS", "magnet good: agc 121 of 255, magnitude 2040, angle 12.4 deg"),
+    ("driver", "driver", "PASS", "SimpleFOC powered, nFT high: no fault"),
+    ("driver", "driver.motor_core", "PASS", "motor loop worst 41 us of 200, 0 late"),
+    ("wifi", "wifi", "PASS", "ground station connected over Wi-Fi"),
+    ("wifi", "bluetooth", "PASS", "advertising as \"PatPat\", no ground station on it"),
+    ("oled", "oled", "LOOK", "the screen should have gone all white, then a fine checkerboard"),
+    ("led", "led", "LOOK", "status LED (D2, GP8) should have blinked 3 times"),
+    ("buzzer", "buzzer", "LOOK", "3 short beeps (GP14). Silent but beeping between? Flip BUZZER_ON in config.h"),
 ]
+MOVING = {
+    "servos": [("servo.right", "LOOK", "right wing: flat, cells up 30 deg, down 30 deg, flat. Wrong way? flip WING_RIGHT_SIGN"),
+               ("servo.left", "LOOK", "left wing: flat, cells up 30 deg, down 30 deg, flat. Wrong way? flip WING_LEFT_SIGN")],
+    "wheel": [("wheel.align", "PASS", "7 pole pairs, direction 1"),
+              ("wheel.spin", "PASS", "asked 300 rpm, got 296 rpm at 1.4 V; loop worst 44 us")],
+}
 
 
 class Sat:
@@ -98,23 +119,18 @@ class Sat:
 
     def run_test(self, which, out):
         if not which:
-            out("tests: " + " ".join(n for n, _, _ in TESTS) + " servos wheel (all = everything that doesn't move)")
+            out("tests: all (nothing moves), i2c, imu, adc, light, enc, driver, wifi, oled, led, buzzer; moving: servos, wheel")
             return
         out(f"TEST BEGIN {which}")
         counts = {"PASS": 0, "FAIL": 0, "WARN": 0, "LOOK": 0}
-        picked = [t for t in TESTS if which in ("all", t[0])]
-        if which == "servos":
-            picked = [("servos", "LOOK", "each wing 0, +30, -30, 0 deg: did both move?")]
-        if which == "wheel":
-            picked = [("wheel", "PASS", "aligned, 300 rpm asked, 296 rpm held (1 %)")]
+        picked = [t[1:] for t in TESTS if which in ("all", t[0])] + MOVING.get(which, [])
         for name, verdict, detail in picked:
-            time.sleep(0.3)
+            time.sleep(0.1)
             out(f"TEST {name} {verdict} {detail}")
             counts[verdict] += 1
         if not picked:
             out(f"TEST UNKNOWN {which}")
         out("TEST END pass={PASS} fail={FAIL} warn={WARN} look={LOOK}".format(**counts))
-
 
 def serve_client(conn, sat):
     lock = threading.Lock()

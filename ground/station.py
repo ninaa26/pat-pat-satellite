@@ -4,9 +4,11 @@
     python3 ground/station.py              # finds the satellite on the network and opens the page
     python3 ground/station.py --host 192.168.4.1
     python3 ground/station.py --usb        # over the USB cable instead
+    python3 ground/station.py --ble        # over Bluetooth: the Mac keeps its own Wi-Fi (needs bleak, see README)
     python3 ground/station.py --cli        # no page: a plain console in the terminal
 
-Only the Python that comes with macOS is needed (3.9+, standard library). AI-written, see ../satellite/README.md.
+Only the Python that comes with macOS is needed (3.9+, standard library), plus bleak for --ble.
+AI-written, see ../satellite/README.md.
 
 The satellite speaks lines of text, the same as its USB serial port. Lines starting "TEL " carry telemetry as JSON,
 lines starting "TEST " are self-test results. Everything else is printed as it comes. Each session is saved in
@@ -30,6 +32,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 TCP_PORT = 4242
+BLE_NAME = "PatPat"
+NUS_SERVICE = "6e400001-b5a3-f393-e0a9-e50e24dcca9e"  # Nordic UART service
+NUS_RX = "6e400002-b5a3-f393-e0a9-e50e24dcca9e"       # the station writes commands here
+NUS_TX = "6e400003-b5a3-f393-e0a9-e50e24dcca9e"       # the satellite's output arrives here as notifications
 BEACON_PORT = 4243
 OWN_NETWORK_IP = "192.168.4.1"  # where the satellite sits on its own "PatPat-Sat" network
 HERE = Path(__file__).resolve().parent
@@ -89,11 +95,13 @@ class TcpPort:
         self.sock = socket.create_connection((host, port), timeout=5)
         self.sock.settimeout(None)
 
-    def fileno(self):
-        return self.sock.fileno()
-
-    def read(self):
-        data = self.sock.recv(4096)
+    def read(self, timeout):
+        """Bytes from the satellite, b"" if nothing came within timeout."""
+        self.sock.settimeout(timeout)
+        try:
+            data = self.sock.recv(4096)
+        except socket.timeout:
+            return b""
         if not data:
             raise ConnectionError("satellite closed the connection")
         return data
@@ -119,10 +127,10 @@ class UsbPort:
         attrs[2] |= termios.CLOCAL | termios.CREAD
         termios.tcsetattr(self.fd, termios.TCSANOW, attrs)
 
-    def fileno(self):
-        return self.fd
-
-    def read(self):
+    def read(self, timeout):
+        r, _, _ = select.select([self.fd], [], [], timeout)
+        if not r:
+            return b""
         try:
             data = os.read(self.fd, 4096)
         except BlockingIOError:
@@ -138,13 +146,77 @@ class UsbPort:
         os.close(self.fd)
 
 
+class BlePort:
+    """Bluetooth LE: the Nordic UART service the satellite advertises as "PatPat". bleak runs its own asyncio loop
+    in a background thread; notifications land in a queue that read() takes from."""
+
+    def __init__(self, name=BLE_NAME, scan_s=10):
+        try:
+            import asyncio
+            from bleak import BleakClient, BleakScanner
+        except ImportError:
+            raise ConnectionError("Bluetooth needs bleak: /usr/bin/python3 -m pip install --user --only-binary=:all: bleak")
+        self.asyncio, self.BleakClient, self.BleakScanner = asyncio, BleakClient, BleakScanner
+        self.incoming = queue.Queue()
+        self.gone = threading.Event()
+        self.loop = asyncio.new_event_loop()
+        threading.Thread(target=self.loop.run_forever, daemon=True).start()
+        try:
+            self.run(self.connect(name, scan_s), scan_s + 20)
+        except Exception:
+            self.loop.call_soon_threadsafe(self.loop.stop)
+            raise
+
+    def run(self, coro, timeout):
+        return self.asyncio.run_coroutine_threadsafe(coro, self.loop).result(timeout)
+
+    async def connect(self, name, scan_s):
+        def match(dev, adv):
+            return (adv.local_name or dev.name) == name or NUS_SERVICE in [u.lower() for u in adv.service_uuids]
+        dev = await self.BleakScanner.find_device_by_filter(match, timeout=scan_s)
+        if not dev:
+            raise ConnectionError(f'no "{name}" heard over Bluetooth: is the satellite on, and Bluetooth on for '
+                                  "this Mac (and allowed for Terminal in Privacy & Security)?")
+        self.client = self.BleakClient(dev, disconnected_callback=lambda _: self.gone.set())
+        await self.client.connect()
+        await self.client.start_notify(NUS_TX, lambda _, data: self.incoming.put(bytes(data)))
+        rx = self.client.services.get_characteristic(NUS_RX)
+        self.chunk = max(20, rx.max_write_without_response_size if rx else 20)
+        self.name = f"Bluetooth {dev.name or name}"
+
+    async def send(self, data):
+        for i in range(0, len(data), self.chunk):
+            await self.client.write_gatt_char(NUS_RX, data[i:i + self.chunk], response=False)
+
+    def read(self, timeout):
+        try:
+            return self.incoming.get(timeout=timeout)
+        except queue.Empty:
+            if self.gone.is_set():
+                raise ConnectionError("Bluetooth connection lost")
+            return b""
+
+    def write(self, data):
+        if self.gone.is_set():
+            raise ConnectionError("Bluetooth connection lost")
+        self.run(self.send(data), 5)
+
+    def close(self):
+        try:
+            self.run(self.client.disconnect(), 5)
+        except Exception:
+            pass
+        self.loop.call_soon_threadsafe(self.loop.stop)
+
+
 # --- the link: reads lines, keeps state, writes logs ---------------------------------------------------
 
 class Link:
     def __init__(self, args):
         self.args = args
         self.port = None
-        self.state = {"connected": False, "via": "", "tele": None, "tests": [], "test_summary": None}
+        link = "ble" if args.ble else "usb" if args.usb is not None else "wifi"
+        self.state = {"connected": False, "via": "", "link": link, "tele": None, "tests": [], "test_summary": None}
         self.listeners = []
         self.lock = threading.Lock()
         LOGS.mkdir(exist_ok=True)
@@ -194,7 +266,7 @@ class Link:
             self.port.write((cmd + "\n").encode())
             self.emit("sent", cmd)
             return True
-        except OSError as e:
+        except Exception as e:
             self.info(f"send failed: {e}")
             return False
 
@@ -202,6 +274,9 @@ class Link:
         a = self.args
         if a.usb is not None:
             return UsbPort(a.usb or None)
+        if a.ble:
+            self.info("looking for the satellite over Bluetooth...")
+            return BlePort()
         host, port = a.host, a.sat_port
         if not host:
             self.info("looking for the satellite (UDP beacon on port 4243)...")
@@ -216,26 +291,23 @@ class Link:
         while True:
             try:
                 self.port = self.connect()
-            except (OSError, ConnectionError) as e:
+            except Exception as e:  # bleak raises its own kinds too
                 self.info(f"connect: {e}; trying again in 3 s")
                 time.sleep(3)
                 continue
             self.state.update(connected=True, via=self.port.name)
             self.emit("status", {"connected": True, "via": self.port.name})
             self.info(f"connected over {self.port.name}")
-            self.send(f"tele on {self.args.hz}")
+            self.send(f"tele on {self.args.hz or (5 if self.args.ble else 10)}")
             self.send("status")
             buf = b""
             try:
                 while True:
-                    r, _, _ = select.select([self.port], [], [], 1.0)
-                    if not r:
-                        continue
-                    buf += self.port.read()
+                    buf += self.port.read(1.0)
                     while b"\n" in buf:
                         raw, buf = buf.split(b"\n", 1)
                         self.handle(raw.decode(errors="replace").rstrip("\r"))
-            except (OSError, ConnectionError) as e:
+            except Exception as e:
                 self.info(f"link lost: {e}")
             try:
                 self.port.close()
@@ -363,8 +435,9 @@ def main():
     ap.add_argument("--host", help="satellite address; default: find it by its beacon")
     ap.add_argument("--sat-port", type=int, default=TCP_PORT, help="satellite TCP port (default 4242)")
     ap.add_argument("--usb", nargs="?", const="", default=None, help="use the USB cable (optionally the tty path)")
+    ap.add_argument("--ble", action="store_true", help="use Bluetooth: the Mac keeps its own Wi-Fi")
     ap.add_argument("--port", type=int, default=8765, help="page port on this Mac (default 8765)")
-    ap.add_argument("--hz", type=int, default=10, help="telemetry rate to ask for (default 10)")
+    ap.add_argument("--hz", type=int, help="telemetry rate to ask for (default 10, or 5 over Bluetooth)")
     ap.add_argument("--cli", action="store_true", help="terminal console only, no page")
     ap.add_argument("--no-browser", action="store_true", help="don't open the page")
     args = ap.parse_args()

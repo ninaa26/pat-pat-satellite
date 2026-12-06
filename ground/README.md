@@ -1,9 +1,27 @@
 # Ground station
 
-Runs on the Mac. Talks to the satellite over Wi-Fi (or the USB cable), shows it live in a browser page, and runs the
-self-tests on every part. Only the Python that ships with macOS is needed: no installs.
+Runs on the Mac. Talks to the satellite over Bluetooth, Wi-Fi or the USB cable, shows it live in a browser page,
+and runs the self-tests on every part. Uses the Python that ships with macOS.
 
-## Use
+## Over Bluetooth (the Mac keeps its own Wi-Fi)
+
+Once, install bleak, the Bluetooth library (`--only-binary` because the macOS Python can't build it from source):
+
+```bash
+/usr/bin/python3 -m pip install --user --only-binary=:all: bleak
+```
+
+Then, with the satellite on and within about 10 m:
+
+```bash
+python3 ground/station.py --ble
+```
+
+The first time, macOS asks whether Terminal may use Bluetooth: allow it. If you said no, turn it on in System
+Settings → Privacy & Security → Bluetooth; without it macOS stops Python outright. The satellite shows up as
+**PatPat**; nothing to pair. Telemetry defaults to 5 a second over Bluetooth (10 over Wi-Fi).
+
+## Over Wi-Fi
 
 1. Power the satellite. Its Pico makes a Wi-Fi network: **PatPat-Sat**, password `patpatsat`.
 2. Join that network from the Mac (the Mac loses the internet while on it).
@@ -18,9 +36,10 @@ The page opens at http://127.0.0.1:8765. It finds the satellite by its beacon, o
 | Option | Does |
 | --- | --- |
 | `--host 192.168.1.50` | Connect to this address instead of searching (when the satellite joined your home Wi-Fi) |
+| `--ble` | Over Bluetooth instead of Wi-Fi |
 | `--usb` | Over the USB cable instead of Wi-Fi |
 | `--cli` | No page: type satellite commands in the terminal |
-| `--hz 20` | Telemetry rate (default 10) |
+| `--hz 20` | Telemetry rate (default 10, or 5 over Bluetooth) |
 | `--no-browser` | Don't open the page |
 
 If macOS asks whether Python may accept incoming connections, allow it: that is how the beacon gets in. Without it
@@ -49,7 +68,7 @@ Each session writes to `ground/logs/` (git ignores it):
 
 ## Without the satellite
 
-`fake_sat.py` pretends to be the satellite, with made-up numbers, to try the page:
+`fake_sat.py` pretends to be the satellite over Wi-Fi (not Bluetooth), with made-up numbers, to try the page:
 
 ```bash
 python3 ground/fake_sat.py
@@ -61,7 +80,9 @@ python3 ground/station.py --host 127.0.0.1
 
 ## Protocol
 
-Lines of text, both ways, the same as the USB serial port. TCP port 4242, one client at a time.
+Lines of text, both ways, the same as the USB serial port. Over Wi-Fi: TCP port 4242, one client at a time. Over
+Bluetooth LE: the Nordic UART service (6E400001-B5A3-F393-E0A9-E50E24DCCA9E); the station writes to RX (…0002) and the
+satellite notifies on TX (…0003), advertising as "PatPat".
 
 - `TEL {json}`: telemetry, after `tele on <hz>`. Keys: `t` (ms), `mode`, `point`, `motor`, `fault`, `sun` (°),
   `gyro` (rad/s), `wheel` and `cmd` (rpm), `volts`, `lux` [left, right, rear], `wing_uw`, `wing_mv`, `wing_deg`,

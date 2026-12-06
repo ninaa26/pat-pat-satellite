@@ -6,7 +6,7 @@ micro servos. There are two Pico Ws:
 | Folder | Board | Job |
 | --- | --- | --- |
 | [`satellite/`](satellite/) | Pico 2 W, inside the satellite | Reaction wheel (SimpleFOC Mini + 2204 gimbal motor + AS5600), MPU-6050 gyro, three BH1750 sun sensors, solar wings on two MG90S servos read by an ADS1115, OLED eyes |
-| [`ground/`](ground/) | The Mac | Ground station: talks to the satellite over Wi-Fi, live charts, runs the self-tests, saves logs |
+| [`ground/`](ground/) | The Mac | Ground station: talks to the satellite over Bluetooth or Wi-Fi, live charts, runs the self-tests, saves logs |
 | `test-stand/` | Pico W, on the test stand | Not written yet |
 
 The CAD, the Studio model and the schematic live in `~/Developer/Active/ece-satellite`, whose `firmware` folder is a
@@ -28,11 +28,13 @@ are in [`satellite/README.md`](satellite/README.md).
 
 ## Ground station
 
-Join the satellite's Wi-Fi (**PatPat-Sat**, password `patpatsat`), then:
+Over Bluetooth, so the Mac stays on its own Wi-Fi (install bleak once, see the ground README):
 
 ```bash
-python3 ground/station.py
+python3 ground/station.py --ble
 ```
+
+Or join the satellite's Wi-Fi (**PatPat-Sat**, password `patpatsat`) and run it without `--ble`.
 
 A page opens with live telemetry, the commands, and a **Check everything** button that tests each part. See
 [`ground/README.md`](ground/README.md).

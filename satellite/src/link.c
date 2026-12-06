@@ -4,6 +4,8 @@
 // from the main loop: nothing here can interrupt the control code halfway through.
 #include "link.h"
 
+#include "ble.h"
+
 #include <stdio.h>
 #include <string.h>
 
@@ -206,6 +208,7 @@ void link_init(void) {
         return;
     }
     stdio_set_driver_enabled(&link_stdio, true);
+    ble_init(); // Bluetooth shares the radio: the Mac can stay on its own Wi-Fi
     start_server();
     uint32_t now = to_ms_since_boot(get_absolute_time());
     if (strlen(WIFI_SSID) > 0) start_joining(now);
@@ -241,6 +244,7 @@ void link_poll(void) {
     }
     if (link_up()) send_beacon(now);
     flush_tx();
+    ble_poll();
 }
 
 bool link_up(void) {
@@ -260,6 +264,7 @@ void link_print_status(void) {
     }
     if (k.dropped) printf(", %lu bytes dropped", (unsigned long)k.dropped);
     printf("\n");
+    ble_print_status();
 }
 
 #else // a Pico without the radio: everything stays on USB
@@ -268,6 +273,6 @@ void link_init(void) {}
 void link_poll(void) {}
 bool link_up(void) { return false; }
 bool link_client(void) { return false; }
-void link_print_status(void) { printf("wifi: none on this board\n"); }
+void link_print_status(void) { printf("wifi and bluetooth: none on this board\n"); }
 
 #endif

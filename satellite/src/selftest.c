@@ -14,6 +14,7 @@
 #include "eyes.h"
 #include "foc_math.h"
 #include "hardware/gpio.h"
+#include "ble.h"
 #include "link.h"
 #include "motor.h"
 #include "pico/stdlib.h"
@@ -69,6 +70,36 @@ static void test_i2c(void) {
     }
 }
 
+// The INT wire to GP15: the firmware polls the gyro, so nothing uses it yet, but check it is connected. Turn on the
+// MPU's data-ready interrupt, latched until INT_STATUS is read: the pin should drop when it is read and come back
+// high on the next sample (10 ms at 100 samples/s).
+#define MPU_INT_PIN_CFG 0x37
+#define MPU_INT_ENABLE 0x38
+#define MPU_INT_STATUS 0x3A
+
+static void test_imu_int(void) {
+    gpio_init(PIN_MPU_INT);
+    gpio_set_dir(PIN_MPU_INT, GPIO_IN);
+    gpio_pull_down(PIN_MPU_INT); // an open wire reads low
+    uint8_t st;
+    bool saw_low = false, saw_high = false;
+    if (!sensors_write_reg(ADDR_MPU, MPU_INT_PIN_CFG, 0x20) || !sensors_write_reg(ADDR_MPU, MPU_INT_ENABLE, 0x01)) {
+        result("imu.int", "FAIL", "could not set up the MPU-6050's interrupt");
+        return;
+    }
+    for (int round = 0; round < 3; round++) {
+        sensors_read_regs(ADDR_MPU, MPU_INT_STATUS, &st, 1); // clears the latch
+        saw_low |= !gpio_get(PIN_MPU_INT);
+        for (int i = 0; i < 30 && !gpio_get(PIN_MPU_INT); i++) wait_ms(1);
+        saw_high |= gpio_get(PIN_MPU_INT);
+    }
+    sensors_write_reg(ADDR_MPU, MPU_INT_ENABLE, 0x00);
+    sensors_write_reg(ADDR_MPU, MPU_INT_PIN_CFG, 0x00);
+    if (saw_low && saw_high) result("imu.int", "PASS", "INT on GP15 follows the gyro's data-ready");
+    else if (!saw_high) result("imu.int", "WARN", "INT never went high on GP15: wire open? (unused by the firmware so far)");
+    else result("imu.int", "WARN", "INT stuck high on GP15: shorted to 3V3? (unused by the firmware so far)");
+}
+
 static void test_imu(void) {
     uint8_t who = 0;
     if (!sensors_read_regs(ADDR_MPU, 0x75, &who, 1)) {
@@ -92,10 +123,24 @@ static void test_imu(void) {
         result("imu.gyro", "FAIL", "only %d of 100 readings came back", ok);
         return;
     }
+    test_imu_int();
     float mean = sum / ok, sd = sqrtf(fmaxf(sum2 / ok - mean * mean, 0.0f));
     const char *v = sd < 0.3f && fabsf(mean) < 1.0f ? "PASS" : "WARN";
     result("imu.gyro", v, "held still: drift %.2f deg/s, noise %.3f deg/s%s", mean, sd,
            fabsf(mean) >= 1.0f ? " (moving, or run calgyro)" : sd >= 0.3f ? " (noisy: is something vibrating?)" : "");
+}
+
+// Two cells in series across 47 ohm stay near 2 V in full sun and far lower under a lamp. Over about 3 V the input is
+// near the ADS1115's 3.6 V limit (the 10k guard limits the current): something other than the cells is on that pin.
+#define WING_SANE_MV 3000.0f
+
+static void judge_wing(const char *name, const char *pin, float mv, float uw, float range, bool clipped) {
+    if (clipped || mv > WING_SANE_MV)
+        result(name, "WARN", "%s %.0f mV on the %.3f V range: too high for two cells on 47 ohm. Is the load in, or "
+               "the wing touching 3V3?", pin, mv, range);
+    else
+        result(name, "PASS", "%s %.2f mV, %.0f uW, range %.3f V; shine a light on it and run again: should rise", pin,
+               mv, uw, range);
 }
 
 static void test_adc(const selftest_ctx_t *ctx) {
@@ -110,12 +155,10 @@ static void test_adc(const selftest_ctx_t *ctx) {
     if (v < VBAT_PRESENT) result("adc.battery", "WARN", "%.2f V: no battery, running on USB (or J1 pin 3 open)", v);
     else if (v < VBAT_CUTOFF) result("adc.battery", "FAIL", "%.2f V: under the %.1f V cutoff, charge it", v, VBAT_CUTOFF);
     else result("adc.battery", "PASS", "%.2f V (%d cells, %.2f V each)", v, BATTERY_CELLS, v / BATTERY_CELLS);
-    result("adc.wing_right", sensors.wing_right_clipped ? "WARN" : "PASS", "A1 %.2f mV, %.0f uW, range %.3f V%s",
-           sensors.wing_right_mv, sensors.wing_right_uw, sensors.wing_right_range,
-           sensors.wing_right_clipped ? ", clipped" : "; shine a light on it and run again: should rise");
-    result("adc.wing_left", sensors.wing_left_clipped ? "WARN" : "PASS", "A3 %.2f mV, %.0f uW, range %.3f V%s",
-           sensors.wing_left_mv, sensors.wing_left_uw, sensors.wing_left_range,
-           sensors.wing_left_clipped ? ", clipped" : "; shine a light on it and run again: should rise");
+    judge_wing("adc.wing_right", "A1", sensors.wing_right_mv, sensors.wing_right_uw, sensors.wing_right_range,
+               sensors.wing_right_clipped);
+    judge_wing("adc.wing_left", "A3", sensors.wing_left_mv, sensors.wing_left_uw, sensors.wing_left_range,
+               sensors.wing_left_clipped);
 }
 
 static void test_light(void) {
@@ -143,7 +186,7 @@ static void test_encoders(void) {
     if (motor.fault == FAULT_NO_ENCODER && motor.enc_status == 0)
         result("enc.wheel", "FAIL", "wheel AS5600 (J7/J16, I2C1) not answering");
     else
-        judge_magnet("enc.wheel", motor.enc_status, motor.enc_agc, motor.enc_magnitude, NAN);
+        judge_magnet("enc.wheel", motor.enc_status, motor.enc_agc, motor.enc_magnitude, NAN); // as of start-up or the last `clear`
     // bottom AS5600 on this core's bus
     uint8_t st, agc;
     uint16_t mag;
@@ -202,8 +245,13 @@ static void test_driver(const selftest_ctx_t *ctx) {
 
 static void test_wifi(void) {
     if (link_client()) result("wifi", "PASS", "ground station connected over Wi-Fi");
-    else if (link_up()) result("wifi", "PASS", "Wi-Fi up, no ground station on it (this run is over USB)");
+    else if (link_up()) result("wifi", "PASS", "Wi-Fi up, no ground station on it");
     else result("wifi", "WARN", "Wi-Fi not up");
+#if LINK_HAS_BLE
+    if (ble_connected()) result("bluetooth", "PASS", "ground station connected over Bluetooth");
+    else if (ble_on()) result("bluetooth", "PASS", "advertising as \"" BLE_NAME "\", no ground station on it");
+    else result("bluetooth", "FAIL", "Bluetooth did not start");
+#endif
 }
 
 // --- the two that move ---------------------------------------------------------------------------

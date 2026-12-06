@@ -4,158 +4,263 @@
 <meta charset="utf-8">
 <title>Pat Pat ground station</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Styled with the Apple Pi design system v3 (tokens locked 2026-12-04). Fonts come from Google Fonts when the Mac has
+     internet; on the satellite's own Wi-Fi it doesn't, and the stacks fall back to Iowan Old Style and the system sans. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=JetBrains+Mono&family=Source+Serif+4:opsz,wght@8..60,400;8..60,500&display=swap">
 <style>
   :root {
-    --bg: #0f1419; --panel: #171e26; --line: #26313d; --text: #e6edf3; --dim: #8b98a5;
-    --pass: #3fb950; --fail: #f85149; --warn: #d29922; --look: #58a6ff; --accent: #f0883e;
+    --ground: #f0e4c9; --surface: #f8f4ee; --sunk: #ddcfbb; --rule: #c3b5a6; --border: #8c8179;
+    --ink: #251c16; --muted: #483d37; --faint: #5e534c;
+    --moss: #4b5e0e; --moss-ink: #f8f4ee; --moss-soft: #e1e9d2;
+    --ok: #2e6242; --ok-soft: #d9eade; --warn: #7e4138; --warn-soft: #f6dfdb;
+    --crit: #982421; --crit-soft: #ffdcd7; --red-fill: #982421; --red-fill-ink: #f8f4ee;
+    --data-1: #485b0f; --data-2: #518c8c; --data-3: #ac7236; --data-4: #506b8a; --data-7: #8d7d72; --data-8: #925652;
+    --serif: "Source Serif 4", "Iowan Old Style", Georgia, serif;
+    --sans: "Hanken Grotesk", -apple-system, "Segoe UI", sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ground: #251c16; --surface: #332923; --sunk: #483d37; --rule: #483d37; --border: #8c8179;
+      --ink: #f8f4ee; --muted: #ddcfbb; --faint: #a99c91;
+      --moss: #b6be7a; --moss-ink: #251c16; --moss-soft: #1a2203;
+      --ok: #bed9c6; --ok-soft: #163221; --warn: #ecc7c1; --warn-soft: #42211b;
+      --crit: #ffbfb6; --crit-soft: #50120f; --red-fill: #f69b91; --red-fill-ink: #251c16;
+      --data-1: #c0d496; --data-2: #77a9a8; --data-3: #c69362; --data-4: #a1bad7; --data-7: #a99b92; --data-8: #e0a7a2;
+    }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 -apple-system, system-ui, sans-serif; }
-  header { display: flex; align-items: center; gap: 14px; padding: 12px 18px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-  header h1 { font-size: 17px; margin: 0 8px 0 0; }
-  .pill { padding: 3px 10px; border-radius: 999px; background: var(--line); color: var(--dim); font-size: 12px; white-space: nowrap; }
-  .pill.ok { background: #12361d; color: var(--pass); }
-  .pill.bad { background: #3d1416; color: var(--fail); }
-  .pill.warn { background: #3a2c0b; color: var(--warn); }
-  main { display: grid; grid-template-columns: 330px 1fr 380px; gap: 14px; padding: 14px 18px; }
-  @media (max-width: 1250px) { main { grid-template-columns: 1fr 1fr; } }
-  @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
-  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; }
-  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); margin: 0 0 10px; }
-  button { background: #22303d; color: var(--text); border: 1px solid #33424f; border-radius: 7px; padding: 6px 10px; font: inherit; cursor: pointer; }
-  button:hover { background: #2b3b4a; }
-  button.go { background: #1f4d2c; border-color: #2e6b3d; }
-  button.stop { background: #5a1d1d; border-color: #7a2a2a; font-weight: 600; }
-  button.move { border-color: var(--warn); }
-  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
-  input[type=number], input[type=text] { background: #0d1117; color: var(--text); border: 1px solid #33424f; border-radius: 7px; padding: 6px 8px; font: inherit; }
-  input[type=number] { width: 80px; }
-  input[type=range] { flex: 1; }
-  .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
-  .card { background: #0d1117; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
-  .card .k { color: var(--dim); font-size: 11px; }
-  .card .v { font-size: 20px; font-variant-numeric: tabular-nums; }
-  .card .u { color: var(--dim); font-size: 12px; margin-left: 3px; }
-  .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .chart { background: #0d1117; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
-  .chart .t { font-size: 11px; color: var(--dim); display: flex; gap: 10px; flex-wrap: wrap; }
-  .chart .t i { display: inline-block; width: 10px; height: 3px; vertical-align: middle; margin-right: 4px; }
-  canvas { width: 100%; height: 130px; display: block; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  td { padding: 4px 4px; border-top: 1px solid var(--line); vertical-align: top; }
-  td.n { white-space: nowrap; color: var(--dim); }
-  .v-PASS { color: var(--pass); font-weight: 600; } .v-FAIL { color: var(--fail); font-weight: 600; }
-  .v-WARN { color: var(--warn); font-weight: 600; } .v-LOOK { color: var(--look); font-weight: 600; }
-  #console { height: 260px; overflow-y: auto; background: #0d1117; border: 1px solid var(--line); border-radius: 8px;
-             padding: 8px; font: 12px/1.45 ui-monospace, Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
-  #console .sent { color: var(--accent); } #console .info { color: var(--dim); font-style: italic; }
-  .dots { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--dim); }
-  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; background: var(--line); }
-  .dot.on { background: var(--pass); } .dot.off { background: var(--fail); }
-  .hint { color: var(--dim); font-size: 12px; margin: 6px 0 0; }
-  #summary { margin: 8px 0; font-size: 13px; }
+  html { font-variant-numeric: tabular-nums; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 400 16px/1.6 var(--serif); }
+  button, input { font: inherit; color: inherit; }
+
+  /* shell: sidebar + content */
+  .shell { display: grid; grid-template-columns: 248px 1fr; min-height: 100vh; }
+  aside { background: var(--surface); border-right: 1px solid var(--rule); padding: 24px 16px; display: flex;
+          flex-direction: column; gap: 24px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+  main { padding: 32px; max-width: calc(1200px + 64px); width: 100%; }
+  @media (max-width: 900px) {
+    .shell { grid-template-columns: 1fr; }
+    aside { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--rule); }
+    main { padding: 24px 16px; }
+  }
+
+  .brand { font: 500 19px/1.3 var(--serif); }
+  .label { font: 600 11.5px/1.3 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+  .caption { font: 400 13px/1.4 var(--sans); color: var(--muted); margin: 8px 0 0; }
+
+  /* badges: green = fine, pink = check, solid red = act now, moss = look */
+  .badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
+           font: 600 11.5px/1.5 var(--sans); letter-spacing: .04em; white-space: nowrap; background: var(--sunk); color: var(--ink); }
+  .badge.ok { background: var(--ok-soft); color: var(--ok); }
+  .badge.warn { background: var(--warn-soft); color: var(--warn); }
+  .badge.crit { background: var(--red-fill); color: var(--red-fill-ink); }
+  .badge.info { background: var(--moss-soft); color: var(--moss); }
+  .facts { list-style: none; margin: 0; padding: 0; font: 400 14px/1.45 var(--sans); }
+  .facts li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--rule); }
+  .facts li:first-child { border-top: 0; }
+  .facts .k { color: var(--muted); }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 999px; background: var(--border); margin-right: 8px; }
+  .dot.on { background: var(--ok); }
+  .dot.off { background: var(--crit); }
+  aside .foot { margin-top: auto; }
+
+  /* page head: the answer in words */
+  .head { margin: 32px 0 48px; max-width: 760px; }
+  .head h1 { font: 400 36px/1.1 var(--serif); letter-spacing: -.015em; margin: 0 0 12px; }
+  .head p { font: 400 18px/1.55 var(--serif); color: var(--muted); margin: 0; }
+
+  /* 12-column grid */
+  .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 24px; margin-bottom: 24px; }
+  .c3 { grid-column: span 3; } .c4 { grid-column: span 4; } .c6 { grid-column: span 6; } .c8 { grid-column: span 8; }
+  @media (max-width: 1250px) { .c3 { grid-column: span 6; } .c8, .c4, .c6 { grid-column: span 12; } }
+  @media (max-width: 600px) { .c3 { grid-column: span 12; } }
+  .card { background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; padding: 24px; }
+  .card h3 { font: 500 19px/1.3 var(--serif); margin: 0 0 16px; }
+
+  .stat .num { font: 400 34px/1 var(--serif); letter-spacing: -.02em; }
+  .stat .num.small { font-size: 24px; }
+  .stat .unit { font: 400 13px/1.4 var(--sans); color: var(--muted); margin-left: 4px; }
+
+  /* controls: 40px tall */
+  .btn { height: 40px; padding: 0 16px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface);
+         font: 500 14px/1 var(--sans); cursor: pointer; }
+  .btn:hover { background: var(--sunk); }
+  .btn.primary { background: var(--moss); border-color: var(--moss); color: var(--moss-ink); }
+  .btn.danger { background: var(--red-fill); border-color: var(--red-fill); color: var(--red-fill-ink); }
+  .btn.primary:hover, .btn.danger:hover { filter: brightness(1.08); }
+  .btn:focus-visible, input:focus-visible { outline: 2px solid var(--moss); outline-offset: 2px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  .field { height: 40px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface);
+           font: 400 14px/1 var(--sans); }
+  .field.num { width: 88px; }
+  .slider { display: grid; grid-template-columns: 80px 1fr 40px auto; gap: 8px; align-items: center;
+            font: 400 14px/1.45 var(--sans); margin-bottom: 12px; }
+  input[type=range] { accent-color: var(--moss); width: 100%; }
+  .divider { border: 0; border-top: 1px solid var(--rule); margin: 16px 0; }
+
+  /* charts */
+  .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  @media (max-width: 700px) { .charts { grid-template-columns: 1fr; } }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; font: 400 13px/1.4 var(--sans); color: var(--muted); margin-bottom: 8px; }
+  .legend i { display: inline-block; width: 12px; height: 2px; vertical-align: middle; margin-right: 4px; }
+  canvas { width: 100%; height: 140px; display: block; }
+
+  /* tests */
+  table { width: 100%; border-collapse: collapse; font: 400 14px/1.45 var(--sans); }
+  th { text-align: left; font: 600 11.5px/1.3 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--muted);
+       padding: 0 12px 8px 0; }
+  td { padding: 12px 12px 12px 0; border-top: 1px solid var(--rule); vertical-align: top; }
+  td.n { white-space: nowrap; font-weight: 500; }
+  .summary { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0; min-height: 22px; font: 400 13px/1.4 var(--sans);
+             color: var(--muted); align-items: center; }
+  .empty { color: var(--muted); margin: 8px 0 0; }
+
+  /* console */
+  #console { height: 320px; overflow-y: auto; background: var(--ground); border: 1px solid var(--rule); border-radius: 6px;
+             padding: 12px; font: 400 13px/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; }
+  #console .sent { color: var(--moss); }
+  #console .info { color: var(--faint); }
+  #console .bad { color: var(--crit); }
 </style>
 </head>
 <body>
-<header>
-  <h1>Pat Pat ground station</h1>
-  <span id="conn" class="pill bad">not connected</span>
-  <span id="pMode" class="pill">mode –</span>
-  <span id="pMotor" class="pill">motor –</span>
-  <span id="pBatt" class="pill">battery –</span>
-  <span id="pFault" class="pill" style="display:none"></span>
-</header>
-<main>
-  <div>
-    <section>
-      <h2>Commands</h2>
-      <div class="row">
-        <button class="go" onclick="cmd('point')">Point at the sun</button>
-        <button class="stop" onclick="cmd('stop')">Stop</button>
-      </div>
-      <div class="row">
-        Wheel <input id="rpm" type="number" value="300" step="50"> rpm
-        <button onclick="cmd('wheel ' + val('rpm'))">Spin</button>
-      </div>
-      <div class="row">
-        <button onclick="cmd('wings on')">Wings track</button>
-        <button onclick="cmd('wings off')">Wings limp</button>
-      </div>
-      <div class="row">Right wing <input id="wr" type="range" min="-85" max="85" value="0"
-        oninput="wrv.textContent=this.value"><span id="wrv">0</span>°
-        <button onclick="cmd('wing r ' + val('wr'))">Set</button></div>
-      <div class="row">Left wing&nbsp;&nbsp; <input id="wl" type="range" min="-85" max="85" value="0"
-        oninput="wlv.textContent=this.value"><span id="wlv">0</span>°
-        <button onclick="cmd('wing l ' + val('wl'))">Set</button></div>
-      <div class="row">
-        <button onclick="cmd('beep 200')">Beep</button>
-        <button onclick="cmd('calgyro')">Calibrate gyro</button>
-        <button onclick="cmd('clear')">Clear fault</button>
-        <button onclick="cmd('status')">Status</button>
-        <button onclick="cmd('wifi')">Wi-Fi</button>
-      </div>
-      <p class="hint">The wheel and pointing need the battery. Stop cuts the motor; the wheel coasts.</p>
-    </section>
-    <section>
-      <h2>Sensors answering</h2>
-      <div class="dots" id="dots"></div>
-    </section>
-  </div>
+<div class="shell">
+  <aside>
+    <div class="brand">Pat Pat</div>
 
-  <div>
-    <section>
-      <h2>Live</h2>
-      <div class="cards">
-        <div class="card"><div class="k">Sun error</div><span class="v" id="cSun">–</span><span class="u">°</span></div>
-        <div class="card"><div class="k">Wheel</div><span class="v" id="cWheel">–</span><span class="u">rpm</span></div>
-        <div class="card"><div class="k">Body on stand</div><span class="v" id="cBody">–</span><span class="u">°</span></div>
-        <div class="card"><div class="k">Gyro</div><span class="v" id="cGyro">–</span><span class="u">°/s</span></div>
-        <div class="card"><div class="k">Light L / R / rear</div><span class="v" id="cLux" style="font-size:16px">–</span><span class="u">lux</span></div>
-        <div class="card"><div class="k">Wings R / L</div><span class="v" id="cWing" style="font-size:16px">–</span><span class="u">µW</span></div>
-        <div class="card"><div class="k">Wing angles R / L</div><span class="v" id="cWdeg" style="font-size:16px">–</span><span class="u">°</span></div>
-        <div class="card"><div class="k">Battery</div><span class="v" id="cBatt">–</span><span class="u">V</span></div>
-      </div>
-      <div class="charts">
-        <div class="chart"><div class="t" id="l0"></div><canvas id="ch0"></canvas></div>
-        <div class="chart"><div class="t" id="l1"></div><canvas id="ch1"></canvas></div>
-        <div class="chart"><div class="t" id="l2"></div><canvas id="ch2"></canvas></div>
-        <div class="chart"><div class="t" id="l3"></div><canvas id="ch3"></canvas></div>
-      </div>
-      <p class="hint">Last 60 s. Saved as CSV in ground/logs.</p>
-    </section>
-    <section>
-      <h2>Console</h2>
-      <div id="console"></div>
-      <div class="row" style="margin-top:8px">
-        <input id="line" type="text" style="flex:1" placeholder="any satellite command: status, test imu, set kp_angle 2 …"
-          onkeydown="if(event.key==='Enter'){cmd(this.value);this.value=''}">
-        <button onclick="cmd(val('line'));line.value=''">Send</button>
-      </div>
-    </section>
-  </div>
+    <div>
+      <p class="label">Link</p>
+      <ul class="facts">
+        <li><span class="k">Satellite</span><span id="conn" class="badge crit">Not connected</span></li>
+        <li><span class="k">Doing</span><span id="sMode">–</span></li>
+        <li><span class="k">Motor</span><span id="sMotor">–</span></li>
+        <li><span class="k">Battery</span><span id="sBatt">–</span></li>
+      </ul>
+    </div>
 
-  <div>
-    <section>
-      <h2>Self-test</h2>
-      <div class="row"><button class="go" onclick="cmd('test all')">Check everything</button>
-        <span class="hint" style="margin:0">nothing moves</span></div>
-      <div class="row">
-        <button onclick="cmd('test i2c')">I2C</button><button onclick="cmd('test imu')">Gyro</button>
-        <button onclick="cmd('test adc')">ADC + battery</button><button onclick="cmd('test light')">Light</button>
-        <button onclick="cmd('test enc')">Encoders</button><button onclick="cmd('test driver')">Driver</button>
-        <button onclick="cmd('test oled')">OLED</button><button onclick="cmd('test led')">LED</button>
-        <button onclick="cmd('test buzzer')">Buzzer</button><button onclick="cmd('test wifi')">Wi-Fi</button>
+    <div>
+      <p class="label">Parts answering</p>
+      <ul class="facts" id="dots"><li><span class="k">Waiting for the satellite</span></li></ul>
+    </div>
+
+    <div class="foot">
+      <p class="caption" id="via">Join the PatPat-Sat Wi-Fi, password patpatsat.</p>
+      <p class="caption">Each session is saved in ground/logs.</p>
+    </div>
+  </aside>
+
+  <main>
+    <div class="head">
+      <p class="label">Ground station</p>
+      <h1 id="title">Looking for the satellite.</h1>
+      <p id="lead">Join the PatPat-Sat Wi-Fi (password patpatsat). The station keeps trying every few seconds.</p>
+    </div>
+
+    <div class="grid">
+      <div class="card stat c3"><p class="label">Sun error</p><span class="num" id="cSun">–</span><span class="unit">°</span>
+        <p class="caption">How far the front is from the light</p></div>
+      <div class="card stat c3"><p class="label">Wheel</p><span class="num" id="cWheel">–</span><span class="unit">rpm</span>
+        <p class="caption" id="cCmd">Asked for –</p></div>
+      <div class="card stat c3"><p class="label">Body on the stand</p><span class="num" id="cBody">–</span><span class="unit">°</span>
+        <p class="caption">From the bottom encoder</p></div>
+      <div class="card stat c3"><p class="label">Battery</p><span class="num" id="cBatt">–</span><span class="unit">V</span>
+        <p class="caption" id="cBattNote">&nbsp;</p></div>
+      <div class="card stat c3"><p class="label">Turning</p><span class="num small" id="cGyro">–</span><span class="unit">°/s</span>
+        <p class="caption">From the gyro</p></div>
+      <div class="card stat c3"><p class="label">Light</p><span class="num small" id="cLux">–</span><span class="unit">lux</span>
+        <p class="caption">Front left · front right · rear</p></div>
+      <div class="card stat c3"><p class="label">Wing power</p><span class="num small" id="cWing">–</span><span class="unit">µW</span>
+        <p class="caption">Right · left</p></div>
+      <div class="card stat c3"><p class="label">Wing angles</p><span class="num small" id="cWdeg">–</span><span class="unit">°</span>
+        <p class="caption" id="cWstate">Right · left</p></div>
+    </div>
+
+    <div class="grid">
+      <div class="card c8">
+        <h3>The last minute</h3>
+        <div class="charts">
+          <div><div class="legend" id="l0"></div><canvas id="ch0"></canvas></div>
+          <div><div class="legend" id="l1"></div><canvas id="ch1"></canvas></div>
+          <div><div class="legend" id="l2"></div><canvas id="ch2"></canvas></div>
+          <div><div class="legend" id="l3"></div><canvas id="ch3"></canvas></div>
+        </div>
+        <p class="caption">Saved as CSV in ground/logs, for plots in the report.</p>
       </div>
-      <div class="row">
-        <button class="move" onclick="if(confirm('The wings will move. Clear around them?'))cmd('test servos')">Wings (moves)</button>
-        <button class="move" onclick="if(confirm('The wheel will spin at 300 rpm. Satellite held or clear?'))cmd('test wheel')">Wheel (spins)</button>
+
+      <div class="card c4">
+        <h3>Tell it what to do</h3>
+        <div class="row">
+          <button class="btn primary" onclick="cmd('point')">Face the light</button>
+          <button class="btn danger" onclick="cmd('stop')">Stop</button>
+        </div>
+        <div class="row">
+          <input id="rpm" class="field num" type="number" value="300" step="50" aria-label="Wheel rpm">
+          <button class="btn" onclick="cmd('wheel ' + val('rpm'))">Spin wheel (rpm)</button>
+        </div>
+        <hr class="divider">
+        <div class="row">
+          <button class="btn" onclick="cmd('wings on')">Wings follow the light</button>
+          <button class="btn" onclick="cmd('wings off')">Wings limp</button>
+        </div>
+        <div class="slider">Right wing <input id="wr" type="range" min="-85" max="85" value="0"
+          oninput="wrv.textContent=this.value + '°'"><span id="wrv">0°</span>
+          <button class="btn" onclick="cmd('wing r ' + val('wr'))">Set</button></div>
+        <div class="slider">Left wing <input id="wl" type="range" min="-85" max="85" value="0"
+          oninput="wlv.textContent=this.value + '°'"><span id="wlv">0°</span>
+          <button class="btn" onclick="cmd('wing l ' + val('wl'))">Set</button></div>
+        <hr class="divider">
+        <div class="row">
+          <button class="btn" onclick="cmd('beep 200')">Beep</button>
+          <button class="btn" onclick="cmd('calgyro')">Calibrate gyro</button>
+          <button class="btn" onclick="cmd('clear')">Clear fault</button>
+          <button class="btn" onclick="cmd('status')">Status</button>
+        </div>
+        <p class="caption">The wheel and facing the light need the battery. Stop cuts the motor and the wheel coasts.</p>
       </div>
-      <div id="summary" class="hint"></div>
-      <table><tbody id="tests"></tbody></table>
-      <p class="hint">PASS works · FAIL broken · WARN works but check · LOOK needs your eyes or ears. Each run is saved in ground/logs.</p>
-    </section>
-  </div>
-</main>
+    </div>
+
+    <div class="grid">
+      <div class="card c6">
+        <h3>Check each part</h3>
+        <div class="row">
+          <button class="btn primary" onclick="cmd('test all')">Check everything</button>
+          <span class="caption" style="margin:0">Nothing moves.</span>
+        </div>
+        <div class="row">
+          <button class="btn" onclick="cmd('test i2c')">I2C bus</button><button class="btn" onclick="cmd('test imu')">Gyro</button>
+          <button class="btn" onclick="cmd('test adc')">Battery and wings</button><button class="btn" onclick="cmd('test light')">Light sensors</button>
+          <button class="btn" onclick="cmd('test enc')">Encoders</button><button class="btn" onclick="cmd('test driver')">Motor driver</button>
+          <button class="btn" onclick="cmd('test oled')">Screen</button><button class="btn" onclick="cmd('test led')">LED</button>
+          <button class="btn" onclick="cmd('test buzzer')">Buzzer</button><button class="btn" onclick="cmd('test wifi')">Wi-Fi</button>
+        </div>
+        <div class="row">
+          <button class="btn" onclick="if(confirm('The wings will move. Is the space around them clear?'))cmd('test servos')">Wings (they move)</button>
+          <button class="btn" onclick="if(confirm('The wheel will spin at 300 rpm. Is the satellite held or free to turn?'))cmd('test wheel')">Wheel (it spins)</button>
+        </div>
+        <div class="summary" id="summary"></div>
+        <table>
+          <thead><tr><th>Part</th><th>Result</th><th>What it saw</th></tr></thead>
+          <tbody id="tests"></tbody>
+        </table>
+        <p class="empty" id="noTests">No checks run yet.</p>
+        <p class="caption">Passed: works. Check: works, but look at the number. Failed: broken. Look: the satellite can't tell, so watch or listen.</p>
+      </div>
+
+      <div class="card c6">
+        <h3>Console</h3>
+        <div id="console"></div>
+        <div class="row" style="margin-top:12px">
+          <input id="line" class="field" type="text" style="flex:1" placeholder="Any command: status, test imu, set kp_angle 2"
+            onkeydown="if(event.key==='Enter'){cmd(this.value);this.value=''}">
+          <button class="btn" onclick="cmd(val('line'));line.value=''">Send</button>
+        </div>
+        <p class="caption">Type help for the full list.</p>
+      </div>
+    </div>
+  </main>
+</div>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -164,6 +269,7 @@ function cmd(c) {
   c = (c || '').trim(); if (!c) return;
   fetch('/cmd', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({cmd: c})});
 }
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 // --- console
 function out(text, cls) {
@@ -176,21 +282,22 @@ function out(text, cls) {
   if (atBottom) el.scrollTop = el.scrollHeight;
 }
 
-// --- charts: the last 60 s
+// --- charts: the last 60 s, colours from the data tokens
 const WINDOW = 60000;
 const charts = [
-  {title: 'Pointing', series: [['sun error °', '#f0883e', t => t.sun], ['body on stand °/10', '#a371f7', t => t.body / 10]]},
-  {title: 'Wheel', series: [['wheel rpm', '#58a6ff', t => t.wheel], ['asked rpm', '#8b98a5', t => t.cmd]]},
-  {title: 'Light', series: [['left', '#3fb950', t => t.lux[0]], ['right', '#d29922', t => t.lux[1]], ['rear', '#8b98a5', t => t.lux[2]]]},
-  {title: 'Wings', series: [['right µW', '#f85149', t => t.wing_uw[0]], ['left µW', '#58a6ff', t => t.wing_uw[1]]]},
+  {series: [['Sun error °', '--data-1', t => t.sun], ['Body ° ÷ 10', '--data-8', t => t.body / 10]]},
+  {series: [['Wheel rpm', '--data-4', t => t.wheel], ['Asked rpm', '--data-7', t => t.cmd]]},
+  {series: [['Front left lux', '--data-1', t => t.lux[0]], ['Front right lux', '--data-3', t => t.lux[1]], ['Rear lux', '--data-7', t => t.lux[2]]]},
+  {series: [['Right wing µW', '--data-8', t => t.wing_uw[0]], ['Left wing µW', '--data-2', t => t.wing_uw[1]]]},
 ];
 const hist = [];
 charts.forEach((c, i) => {
-  $('l' + i).innerHTML = c.series.map(s => `<span><i style="background:${s[1]}"></i>${s[0]}</span>`).join('');
+  $('l' + i).innerHTML = c.series.map(s => `<span><i style="background:var(${s[1]})"></i>${s[0]}</span>`).join('');
 });
 function draw() {
   const now = Date.now();
   while (hist.length && now - hist[0].at > WINDOW) hist.shift();
+  const rule = css('--rule'), faint = css('--faint'), sans = css('--sans');
   charts.forEach((c, i) => {
     const cv = $('ch' + i), dpr = window.devicePixelRatio || 1;
     const w = cv.clientWidth, h = cv.clientHeight;
@@ -200,17 +307,21 @@ function draw() {
     g.clearRect(0, 0, w, h);
     let lo = Infinity, hi = -Infinity;
     for (const p of hist) for (const s of c.series) { const v = s[2](p.t); if (isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }
-    if (!isFinite(lo)) return;
+    if (!isFinite(lo)) {
+      g.fillStyle = faint; g.font = '13px ' + sans;
+      g.fillText('No numbers yet', 8, h / 2);
+      return;
+    }
     if (hi - lo < 1e-6) { hi += 1; lo -= 1; }
     const pad = (hi - lo) * 0.1; lo -= pad; hi += pad;
-    const X = at => 34 + (w - 38) * (1 - (now - at) / WINDOW), Y = v => 6 + (h - 14) * (1 - (v - lo) / (hi - lo));
-    g.strokeStyle = '#26313d'; g.fillStyle = '#8b98a5'; g.font = '10px -apple-system, sans-serif';
+    const X = at => 40 + (w - 44) * (1 - (now - at) / WINDOW), Y = v => 6 + (h - 14) * (1 - (v - lo) / (hi - lo));
+    g.strokeStyle = rule; g.fillStyle = faint; g.lineWidth = 1; g.font = '11px ' + sans;
     for (const v of [lo + pad, (lo + hi) / 2, hi - pad]) {
-      g.beginPath(); g.moveTo(34, Y(v)); g.lineTo(w, Y(v)); g.stroke();
-      g.fillText(Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(1), 2, Y(v) + 3);
+      g.beginPath(); g.moveTo(40, Y(v)); g.lineTo(w, Y(v)); g.stroke();
+      g.fillText(Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(1), 0, Y(v) + 4);
     }
     for (const s of c.series) {
-      g.strokeStyle = s[1]; g.lineWidth = 1.6; g.beginPath();
+      g.strokeStyle = css(s[1]); g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath();
       let first = true;
       for (const p of hist) { const v = s[2](p.t); if (!isFinite(v)) continue; first ? g.moveTo(X(p.at), Y(v)) : g.lineTo(X(p.at), Y(v)); first = false; }
       g.stroke();
@@ -219,60 +330,117 @@ function draw() {
 }
 setInterval(draw, 200);
 
-// --- telemetry
+// --- the page's sentence
+let connected = false, lastTele = null, linkKind = 'wifi';
+const HOW = {
+  wifi: 'Join the PatPat-Sat Wi-Fi (password patpatsat). The station keeps trying every few seconds.',
+  ble: 'Looking over Bluetooth for "PatPat". Keep the satellite within about 10 m, with Bluetooth on.',
+  usb: 'Plug the Pico into this Mac with its USB cable.',
+};
 const f = (v, d = 0) => (v === undefined || v === null || !isFinite(v)) ? '–' : Number(v).toFixed(d);
-function pill(el, text, cls) { el.textContent = text; el.className = 'pill' + (cls ? ' ' + cls : ''); }
+function headline() {
+  let title, lead;
+  const t = lastTele;
+  if (!connected) {
+    title = 'Looking for the satellite.';
+    lead = HOW[linkKind];
+  } else if (!t) {
+    title = 'Connected. Waiting for the first numbers.';
+    lead = 'They should arrive within a second.';
+  } else if (t.fault && t.fault !== 'none') {
+    title = `The motor stopped: ${t.fault}.`;
+    lead = 'Fix the cause, then press Clear fault. Check each part to find it.';
+  } else if (t.mode === 'point') {
+    title = t.point === 'locked' ? 'Pat Pat is facing the light.' :
+            t.point === 'unloading' ? 'Pat Pat is slowing its wheel down.' :
+            t.point === 'search' ? 'Pat Pat is looking for the light.' : 'Pat Pat is turning toward the light.';
+    lead = `It is ${f(Math.abs(t.sun), 1)}° off, with the wheel at ${f(t.wheel)} rpm.`;
+  } else if (t.mode === 'wheel') {
+    title = `The wheel is spinning at ${f(t.wheel)} rpm.`;
+    lead = `Asked for ${f(t.cmd)} rpm. Press Stop to let it coast.`;
+  } else {
+    title = 'Pat Pat is connected and resting.';
+    lead = 'Check everything tests each part without moving anything.';
+  }
+  if (t && t.low_battery) lead = 'The battery is low: charge it before running the wheel. ' + lead;
+  $('title').textContent = title;
+  $('lead').textContent = lead;
+}
+
+function badge(el, text, cls) { el.textContent = text; el.className = 'badge' + (cls ? ' ' + cls : ''); }
 function tele(t) {
+  lastTele = t;
   hist.push({at: Date.now(), t});
   $('cSun').textContent = f(t.sun, 1);
   $('cWheel').textContent = f(t.wheel);
+  $('cCmd').textContent = 'Asked for ' + f(t.cmd) + ' rpm';
   $('cBody').textContent = f(t.body, 1);
+  const usb = t.vbat < 5;
+  $('cBatt').textContent = usb ? '–' : f(t.vbat, 2);
+  $('cBattNote').textContent = usb ? 'No battery: running on USB' : t.low_battery ? 'Low: charge it' : 'Fine';
   $('cGyro').textContent = f(t.gyro * 57.2958, 2);
-  $('cLux').textContent = t.lux.map(v => f(v)).join(' / ');
-  $('cWing').textContent = t.wing_uw.map(v => f(v)).join(' / ');
-  $('cWdeg').textContent = t.wing_deg.map(v => f(v)).join(' / ');
-  $('cBatt').textContent = f(t.vbat, 2);
-  pill($('pMode'), 'mode ' + t.mode + (t.mode === 'point' ? ' · ' + t.point : ''), t.point === 'locked' ? 'ok' : '');
-  pill($('pMotor'), 'motor ' + t.motor + (t.motor === 'running' ? ' · ' + f(t.volts, 1) + ' V' : ''), t.motor === 'fault' ? 'bad' : '');
-  pill($('pBatt'), t.vbat < 5 ? 'battery none (USB)' : 'battery ' + f(t.vbat, 2) + ' V', t.low_battery ? 'bad' : t.vbat < 5 ? 'warn' : 'ok');
-  const pf = $('pFault');
-  if (t.fault && t.fault !== 'none') { pf.style.display = ''; pill(pf, 'fault: ' + t.fault, 'bad'); } else pf.style.display = 'none';
-  const names = {gyro: 'MPU-6050', rear: 'rear light', left: 'front left light', right: 'front right light',
-                 adc: 'ADS1115', oled: 'OLED', body: 'bottom encoder'};
-  $('dots').innerHTML = Object.entries(names).map(([k, n]) =>
-    `<span><span class="dot ${t.seen[k] ? 'on' : 'off'}"></span>${n}</span>`).join('') +
-    `<span><span class="dot ${t.fault === 'no encoder' || t.fault === 'no magnet' ? 'off' : 'on'}"></span>wheel encoder</span>`;
+  $('cLux').textContent = t.lux.map(v => f(v)).join(' · ');
+  $('cWing').textContent = t.wing_uw.map(v => f(v)).join(' · ');
+  $('cWdeg').textContent = t.wing_deg.map(v => f(v)).join(' · ');
+  $('cWstate').textContent = 'Right ' + t.wing_state[0] + ' · left ' + t.wing_state[1];
+
+  $('sMode').textContent = {idle: 'Resting', wheel: 'Spinning the wheel', point: 'Facing the light'}[t.mode] || t.mode;
+  if (t.motor === 'fault') badge($('sMotor'), 'Stopped', 'crit');
+  else badge($('sMotor'), t.motor === 'running' ? 'Running' : t.motor === 'aligning' ? 'Lining up' : 'Off', t.motor === 'running' ? 'ok' : '');
+  if (usb) badge($('sBatt'), 'On USB', 'warn');
+  else badge($('sBatt'), f(t.vbat, 2) + ' V', t.low_battery ? 'crit' : 'ok');
+
+  const names = [['gyro', 'Gyro'], ['adc', 'ADC'], ['left', 'Front left light'], ['right', 'Front right light'],
+                 ['rear', 'Rear light'], ['body', 'Bottom encoder'], ['oled', 'Screen']];
+  const wheelOk = !(t.fault === 'no encoder' || t.fault === 'no magnet');
+  const item = (ok, n) => `<li><span><span class="dot ${ok ? 'on' : 'off'}"></span>${n}</span><span class="k">${ok ? 'Yes' : 'No'}</span></li>`;
+  $('dots').innerHTML = names.map(([k, n]) => item(t.seen[k], n)).join('') + item(wheelOk, 'Wheel encoder');
+  headline();
 }
 
 // --- tests
+const VERDICT = {PASS: ['Passed', 'ok'], WARN: ['Check', 'warn'], FAIL: ['Failed', 'crit'], LOOK: ['Look', 'info']};
 function testRow(r) {
+  $('noTests').style.display = 'none';
+  const [word, cls] = VERDICT[r.verdict] || [r.verdict, ''];
   const tr = document.createElement('tr');
-  tr.innerHTML = `<td class="n"></td><td class="v-${r.verdict}">${r.verdict}</td><td></td>`;
+  tr.innerHTML = `<td class="n"></td><td><span class="badge ${cls}">${word}</span></td><td></td>`;
   tr.children[0].textContent = r.name; tr.children[2].textContent = r.detail;
   $('tests').appendChild(tr);
 }
+function clearTests() { $('tests').innerHTML = ''; $('noTests').style.display = ''; }
+function summary(d) {
+  const parts = [['pass', 'passed', 'ok'], ['fail', 'failed', 'crit'], ['warn', 'to check', 'warn'], ['look', 'to look at', 'info']];
+  // a zero count stays neutral, so the solid red only shows when something really failed
+  $('summary').innerHTML = parts.map(([k, w, c]) => `<span class="badge ${+d[k] ? c : ''}">${d[k] || 0} ${w}</span>`).join('');
+}
 
 // --- events from the station
-function connected(c, via) { pill($('conn'), c ? 'connected · ' + via : 'not connected', c ? 'ok' : 'bad'); }
+function setConnected(c, via) {
+  connected = c;
+  badge($('conn'), c ? 'Connected' : 'Not connected', c ? 'ok' : 'crit');
+  $('via').textContent = c ? 'Over ' + via + '.' : HOW[linkKind];
+  if (!c) lastTele = null;
+  headline();
+}
 function start() {
   const es = new EventSource('/events');
   es.onmessage = e => {
     const m = JSON.parse(e.data), d = m.data;
     switch (m.kind) {
-      case 'state': connected(d.connected, d.via); if (d.tele) tele(d.tele);
-        $('tests').innerHTML = ''; (d.tests || []).forEach(testRow); break;
-      case 'status': connected(d.connected, d.via); break;
+      case 'state': linkKind = d.link || 'wifi'; setConnected(d.connected, d.via); if (d.tele) tele(d.tele);
+        clearTests(); (d.tests || []).forEach(testRow); if (d.test_summary) summary(d.test_summary); break;
+      case 'status': setConnected(d.connected, d.via); break;
       case 'tele': tele(d); break;
       case 'line': if (!d.startsWith('TEST ')) out(d); break;
       case 'sent': out('> ' + d, 'sent'); break;
       case 'info': out(d, 'info'); break;
-      case 'test_begin': $('tests').innerHTML = ''; $('summary').textContent = 'running ' + d + ' …'; break;
-      case 'test': testRow(d); break;
-      case 'test_end': $('summary').innerHTML = `<span class="v-PASS">${d.pass} pass</span> · <span class="v-FAIL">${d.fail} fail</span> · ` +
-        `<span class="v-WARN">${d.warn} warn</span> · <span class="v-LOOK">${d.look} look</span>`; break;
+      case 'test_begin': clearTests(); $('summary').textContent = 'Checking ' + d + '…'; break;
+      case 'test': testRow(d); if (d.verdict === 'FAIL') out(`${d.name} failed: ${d.detail}`, 'bad'); break;
+      case 'test_end': summary(d); break;
     }
   };
-  es.onerror = () => connected(false, '');
+  es.onerror = () => setConnected(false, '');
 }
 start();
 </script>

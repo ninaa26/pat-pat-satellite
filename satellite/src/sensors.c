@@ -37,7 +37,7 @@
 // Input ranges: PGA code 1 is +/- 4.096 V; 2..5 are 2.048, 1.024, 0.512 and 0.256 V
 #define ADS_BATTERY_PGA 1
 #define ADS_WING_MOST_SENSITIVE 5
-#define ADS_WING_LEAST_SENSITIVE 2
+#define ADS_WING_LEAST_SENSITIVE 1 // 4.096 V: two cells in series can pass 2.048 V in bright light
 #define ADS_UP_RANGE 29000   // over this, use the next bigger range
 #define ADS_DOWN_RANGE 7000  // under this, the next smaller range still fits it with room (x2 is 14000)
 
@@ -167,6 +167,10 @@ void sensors_read_body(void) {
 bool sensors_probe(uint8_t addr) {
     uint8_t b;
     return i2c_read_timeout_us(I2C_BUS, addr, &b, 1, false, TIMEOUT_US) == 1;
+}
+
+bool sensors_write_reg(uint8_t addr, uint8_t reg, uint8_t value) {
+    return write8(addr, reg, value);
 }
 
 bool sensors_read_regs(uint8_t addr, uint8_t reg, uint8_t *buf, int n) {

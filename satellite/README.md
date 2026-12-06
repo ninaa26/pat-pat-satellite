@@ -102,14 +102,21 @@ Any serial monitor over USB, for example `screen /dev/tty.usbmodem* 115200`.
 | `beep 200` | Buzzer on for 200 ms |
 | `test` / `test all` / `test imu` | Self-tests (below). `test` alone lists them |
 | `tele on 10` / `tele off` | `TEL {json}` lines at 10 Hz, for the ground station |
-| `wifi` | Wi-Fi mode, address, signal, whether a ground station is connected |
+| `wifi` | Wi-Fi and Bluetooth: mode, address, signal, whether a ground station is connected |
 | `ping` | Replies `pong <ms since boot>` |
 
 It does not start by itself at power-on. Set `AUTO_POINT` to 1 in `src/config.h` for the demo.
 
-Every command also works over Wi-Fi, from the ground station: the satellite's printouts go to both.
+Every command also works over Bluetooth and Wi-Fi, from the ground station: the satellite's printouts go to all of
+them.
 
-## Wi-Fi and the ground station
+## Bluetooth, Wi-Fi and the ground station
+
+**Bluetooth** is the easy one: the satellite advertises as **PatPat** (Bluetooth LE, Nordic UART service), and
+`python3 ground/station.py --ble` connects without the Mac leaving its own Wi-Fi. No pairing. About 10 m of range
+and 10-20 kB/s, plenty for telemetry at 5 a second. It shares the radio with Wi-Fi; both run at once.
+
+**Wi-Fi:**
 
 The Pico 2 W makes its own network: **PatPat-Sat**, password `patpatsat`, at 192.168.4.1. Join it from the Mac and
 run the ground station ([`../ground/README.md`](../ground/README.md)). It works anywhere, including where the
@@ -124,7 +131,8 @@ broadcasts `PATPAT <ip> 4242 free|busy` on UDP port 4243 once a second, so the g
 | TCP 4242 | Lines of text, the same as USB serial. One ground station at a time; a new one replaces the old |
 | UDP 4243 | The beacon |
 
-The radio is polled from the core 0 loop (`pico_cyw43_arch_lwip_poll`), so core 1's motor loop is untouched.
+The radio (Wi-Fi and BTstack) is polled from the core 0 loop (`pico_cyw43_arch_lwip_poll`), so core 1's motor loop
+is untouched.
 
 ## Self-tests
 
@@ -134,12 +142,12 @@ The radio is polled from the core 0 loop (`pico_cyw43_arch_lwip_poll`), so core 
 | Test | Checks |
 | --- | --- |
 | `i2c` | Who answers on I2C0: MPU-6050 0x68, ADS1115 0x48, rear BH1750 0x23, OLED 0x3C, bottom AS5600 0x36 |
-| `imu` | WHO_AM_I, then gyro drift and noise over 100 samples, kept still |
-| `adc` | Battery voltage and both wing cells through the ADS1115 |
+| `imu` | WHO_AM_I, the INT wire to GP15, then gyro drift and noise over 100 samples, kept still |
+| `adc` | Battery voltage and both wings through the ADS1115 (over 3 V on a wing is flagged: two cells in series stay near 2 V) |
 | `light` | All three BH1750s read and are in range |
 | `enc` | Wheel and bottom AS5600s: magnet found, not too weak or strong |
 | `driver` | SimpleFOC nFT line and the motor loop's timing |
-| `wifi` | Radio up, network and address |
+| `wifi` | Wi-Fi up, and Bluetooth advertising or connected |
 | `oled`, `led`, `buzzer` | Shows white then a checkerboard, blinks 3 times, beeps 3 times (LOOK) |
 | `servos` | **Moves.** Each wing 0, +30, -30, 0. Needs the motor stopped, wings limp and the battery |
 | `wheel` | **Spins.** Aligns, runs 300 rpm, checks it holds within 25 %. Hold the satellite |

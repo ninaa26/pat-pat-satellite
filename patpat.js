@@ -498,7 +498,7 @@
     n.addEventListener('mouseleave', function () { $$('.blocks .node.lit').forEach(function (x) { x.classList.remove('lit'); }); });
   });
 
-  /* =============================== FLIP (perfboard sides) =============================== */
+  /* =============================== FLIP (image with view buttons) =============================== */
   $$('.flip').forEach(function (f) {
     var img = $('img', f), a = $('a.zoom', f);
     $$('.flip-btns button', f).forEach(function (b) {

@@ -349,7 +349,7 @@
 
     <section class="panel" id="hw-power"><h2>Power</h2>
       <div class="flow"><span>2S LiPo 2200 mAh</span><i>→</i><span>XT60</span><i>→</i><span>5 A ATO fuse</span><i>→</i><span>MTS-101 switch</span><i>→</i><span>SimpleFOC VIN</span><i>+</i><span>5 V buck</span><i>→</i><span>1N5817 → Pico VSYS</span><i>+</i><span>servos (470 µF)</span></div>
-      <p>The power drawer holds the LiPo centred over the spin axis (so the mass stays balanced as it turns), the buck converter in a seat beside it, and the fuse, XT60 and bulk capacitor along the front. The Schottky diode lets the Pico take USB and the buck at the same time without back-feeding. A 100 k / 22 k divider brings the pack voltage into the ADS1115; the firmware cuts the motor under 3.3 V per cell. On the bench we use a 2S pack (<code>BATTERY_CELLS 2</code>); the satellite takes the 3S.</p>
+      <p>The power drawer holds the LiPo centred over the spin axis (so the mass stays balanced as it turns), the buck converter in a seat beside it, and the fuse, XT60 and bulk capacitor along the front. The Schottky diode lets the Pico take USB and the buck at the same time without back-feeding. A 100 k / 22 k divider brings the pack voltage into the ADS1115; the firmware cuts the motor under 3.3 V per cell. It runs on the 2S 2200 mAh pack (<code>BATTERY_CELLS 2</code>); a 3S pack works too after changing that to 3.</p>
     </section>
 
     <section class="panel" id="hw-wings"><h2>Solar wings &amp; face</h2>

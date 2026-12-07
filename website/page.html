@@ -1,0 +1,636 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pat Pat Satellite · ECE 4760 Final Project</title>
+<meta name="description" content="Pat Pat is a 120 mm CubeSat-style desk pet that turns itself to face a lamp with a reaction wheel, tilts two solar wings toward it, and shows how it feels on an OLED face.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='2' y='3' width='12' height='11' fill='%23fff' stroke='%23000'/%3E%3Crect x='5' y='7' width='2' height='3'/%3E%3Crect x='9' y='7' width='2' height='3'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600&display=swap">
+<link rel="stylesheet" href="mac.css">
+<link rel="stylesheet" href="patpat.css">
+</head>
+<body class="label-orange">
+<!-- Fill-ins for the group are marked class="fill" (yellow dashed boxes): netids, names, measured numbers, video link.
+     Nothing in a .fill box has been measured. Search this file for "fill" before submitting. -->
+<header class="menubar">
+  <a class="apple plain" href="#top" aria-label="Top of page"><span class="rainbow"><i></i><i></i><i></i><i></i><i></i><i></i></span><b>Pat Pat</b></a>
+  <nav aria-label="Sections">
+    <a href="#intro">Intro</a>
+    <a href="#design">High level design</a>
+    <a href="#try">Try it</a>
+    <a href="#hardware">Hardware</a>
+    <a href="#software">Software</a>
+    <a href="#results">Results</a>
+    <a href="#conclusions">Conclusions</a>
+    <a href="#appendix">Appendices</a>
+  </nav>
+  <span class="clock" aria-hidden="true"></span>
+</header>
+
+<main class="desk" id="top">
+
+<!-- ======================================================= HERO -->
+<section class="window" aria-labelledby="t-hero">
+  <div class="titlebar"><span class="box close"></span><h1 class="title" id="t-hero">Pat Pat Satellite</h1><span class="box zoom"></span></div>
+  <div class="labelbar"></div>
+  <div class="window-body">
+    <div class="hero">
+      <div>
+        <p class="kicker">ECE 4760 · FALL 2026 · FINAL PROJECT · <span class="fill">netid1</span> <span class="fill">netid2</span> <span class="fill">netid3</span></p>
+        <h2 class="sound">A desk-pet CubeSat that spins a flywheel to turn its face toward the sun, and smiles when it gets there.</h2>
+        <p class="lede">Pat Pat is a 120 mm cube shaped like a 1U CubeSat. It sits on a bearing, so it can only turn, and it has no motors pushing against the table. To turn, it spins a flywheel the other way. Three light sensors tell it where the lamp is, two solar wings on servos tilt to catch the most light, and an OLED face shows what it is doing: searching, turning, locked on, or dizzy from spinning too fast.</p>
+        <div class="btn-row">
+          <a class="btn default" href="#try">Steer it yourself ↓</a>
+          <a class="btn" href="#demo-video">Watch the demo</a>
+          <a class="btn" href="#appendix-code">Read the code</a>
+        </div>
+      </div>
+      <div class="oled-wrap">
+        <div class="hero-pic"><img src="studio_final_project.jpg" alt="3D model of Pat Pat: a white cube on a round stand with dark grey legs, the flywheel on top under a lifted lid, two brown solar wings on the sides and two little eyes on the front" width="560" height="430"><span class="sticker">the full model, lid lifted</span></div>
+        <div class="oled big" id="hero-hearts-wrap"><canvas id="hero-eyes" aria-label="Pat Pat's OLED face. Click it to pat Pat Pat." role="img"></canvas><div class="hearts" id="hero-hearts"></div><span class="scr-label">SSD1306 128×64</span></div>
+        <p class="hint">This is the face firmware, running in your browser. <b>Click it to pat Pat Pat</b> (pats: <span id="pat-count">0</span>). Pat it too much and see what happens.</p>
+      </div>
+    </div>
+    <div class="facts">
+      <div class="stat"><b>120 mm</b>cube, 1U CubeSat look, printed in PLA</div>
+      <div class="stat"><b>1 : 7.3</b>flywheel to body inertia (from CAD)</div>
+      <div class="stat"><b>5 kHz</b>motor loop on core 1, 100 Hz pointing on core 0</div>
+      <div class="stat"><b>8 moods</b>each set by a measured state, never at random</div>
+    </div>
+    <aside class="alert"><span class="alert-icon">!</span><p><b>Status, 7 December 2026.</b> The frame is designed and printing, the top-drawer circuit is built on two breadboards, and the firmware compiles and passes its tests on a laptop model of the satellite. Numbers marked <span class="sim-tag sim">SIMULATED</span> come from that model. Boxes like <span class="fill">___</span> are measurements still to be taken on the bench; nothing on this page is a made-up measurement.</p></aside>
+  </div>
+</section>
+
+<!-- ======================================================= INTRO -->
+<section class="window" id="intro" aria-labelledby="t-intro">
+  <div class="titlebar"><span class="box close"></span><h2 class="title" id="t-intro">1. Introduction</h2><span class="box zoom"></span></div>
+  <div class="labelbar"></div>
+  <div class="window-body">
+    <div class="cols">
+      <div>
+        <p class="lede"><b>Sound bite:</b> Pat Pat is a reaction-wheel satellite on a turntable that finds a lamp, turns to face it using only an internal flywheel, steers its solar wings to the brightest angle, and wears its state on its face.</p>
+        <p>Real satellites can't push on anything. To point a camera or a solar panel, most of them spin a heavy wheel inside: the wheel goes one way and the satellite turns the other, because the total spin (angular momentum) has to stay the same. We wanted to build that trick small enough to sit on a desk, and make the hard part, a control loop, something you can see working.</p>
+        <p>So the satellite got a face. Every expression is tied to a real measurement: the eyes sweep while no sensor sees the lamp, look toward the lamp while turning, smile once the error is under 1.5°, go wide when the wheel passes 1500 rpm, and turn into crosses if the motor shuts itself off. If the face looks happy, the pointing worked.</p>
+        <p>The project runs on one Raspberry Pi Pico 2 W. Core 1 runs field-oriented control of a brushless gimbal motor at 5 kHz. Core 0 reads the gyro, three light sensors and two solar wings at 100 Hz, decides how fast the wheel should spin, and talks to a ground station on a laptop over Bluetooth or Wi-Fi.</p>
+        <figure class="fig" id="demo-video">
+          <div class="video"><p>Demo video goes here.<br><span class="fill">YouTube embed</span><br><small>Replace this box with &lt;iframe src="https://www.youtube.com/embed/___"&gt;</small></p></div>
+          <figcaption>Fig. 1. The demo: lamp moved around the stand, Pat Pat turns to follow, then the lamp goes off and it searches.</figcaption>
+        </figure>
+      </div>
+      <dl class="info">
+        <dt>Course</dt><dd>ECE 4760, Cornell, Fall 2026</dd>
+        <dt>Team</dt><dd><span class="fill">name (netid)</span><br><span class="fill">name (netid)</span><br><span class="fill">name (netid)</span></dd>
+        <dt>Brain</dt><dd>Raspberry Pi Pico 2 W (RP2350, 2 cores)</dd>
+        <dt>Actuators</dt><dd>2204 260 KV gimbal motor + SimpleFOC Mini; 2× MG90S servos</dd>
+        <dt>Sensors</dt><dd>MPU-6050, 3× BH1750, 2× AS5600, ADS1115</dd>
+        <dt>Face</dt><dd>0.96" SSD1306 OLED, LED, buzzer</dd>
+        <dt>Power</dt><dd>3S 1300 mAh LiPo, 5 A fuse, 5 V buck</dd>
+        <dt>Links</dt><dd>Bluetooth LE + Wi-Fi to a Mac ground station</dd>
+        <dt>Firmware</dt><dd>C, Pico SDK, {{CODE_LINES}} lines incl. tests</dd>
+        <dt>On this page</dt><dd><ol class="toc-mini" style="columns:1"><li><a href="#design">High level design</a></li><li><a href="#try">Interactive simulator</a></li><li><a href="#hardware">Hardware</a></li><li><a href="#software">Software</a></li><li><a href="#results">Results</a></li><li><a href="#conclusions">Conclusions</a></li><li><a href="#appendix">Appendices A–F</a></li></ol></dd>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<!-- ======================================================= HIGH LEVEL DESIGN -->
+<section class="window" id="design" aria-labelledby="t-design">
+  <div class="titlebar"><span class="box close"></span><h2 class="title" id="t-design">2. High level design</h2><span class="box zoom"></span></div>
+  <div class="labelbar"></div>
+  <div class="window-body">
+    <nav class="partnav" aria-label="High level design">
+      <a href="#rationale">Rationale</a><a href="#math">Background math</a><a href="#structure">Logical structure</a><a href="#tradeoffs">HW/SW tradeoffs</a><a href="#ip-hld">Patents &amp; trademarks</a>
+    </nav>
+
+    <h2 id="rationale">Rationale and sources</h2>
+    <p>Three ideas met. The first was attitude control: CubeSats point with reaction wheels, and a one-axis version on a bearing is the cleanest way to see conservation of angular momentum with your own eyes. The second was the shape: the frame copies the published drawings of the <b>EnduroSat 1U structure</b> (top and bottom elements, flared L-section legs), scaled up 1.14× so hobby modules fit inside. The third was the face: animated "robot eyes" on small OLEDs, like DFRobot's RoboEyes, made the project something people want to walk up to and pat. That is where the name comes from.</p>
+    <p>Our first proposal, <b>Mini-Sat</b> (29 October), was much bigger: three Picos (satellite, test stand, VGA ground station), CAN and Wi-Fi links, a DAC sweeping MOSFET loads to track maximum power. A day later we cut it to one Pico 2 W with a face. Fewer boards meant fewer ways to fail in four weeks. The ground station moved to a laptop.</p>
+    <div class="fig-row free">
+      <figure class="fig"><a class="zoom" href="proposal_system_block_diagram.jpg"><img src="proposal_system_block_diagram.jpg" alt="Mini-Sat proposal block diagram: satellite, test stand and ground station Picos linked by Wi-Fi and CAN" loading="lazy"></a><figcaption>Fig. 2. The first proposal, three Picos. Cut on 30 October.</figcaption></figure>
+      <figure class="fig"><a class="zoom" href="proposal_cubesat_comparison.jpg"><img src="proposal_cubesat_comparison.jpg" alt="A real CubeSat's subsystem stack next to the Mini-Sat's layout of one module per subsystem" loading="lazy"></a><figcaption>Fig. 3. Borrowing a real CubeSat's layout: one module per subsystem.</figcaption></figure>
+    </div>
+
+    <h2 id="math">Background math</h2>
+    <h3>1. Turning without pushing: angular momentum</h3>
+    <p>The body (inertia <i>I<sub>b</sub></i>) and the wheel (<i>I<sub>w</sub></i>) start still. With no outside torque the total angular momentum stays zero, so any spin given to the wheel shows up, reversed and scaled down, on the body:</p>
+    <div class="eq"><i>I<sub>b</sub></i> Δω<sub>body</sub> = − <i>I<sub>w</sub></i> Δω<sub>wheel</sub><small>From the CAD and estimated part masses: I_b = 1.24×10⁻³ kg·m², I_w = 1.71×10⁻⁴ kg·m², so the wheel spins about 7.3× faster than the body turns.</small></div>
+    <p>Plain words: it's like spinning on an office chair and swinging a heavy bag the other way. The bag is the flywheel. Play with it:</p>
+
+    <div class="widget" aria-label="Momentum calculator">
+      <div class="titlebar"><span class="box close"></span><p class="title">Momentum calculator</p><span class="box zoom"></span></div>
+      <div class="widget-body split">
+        <div>
+          <div class="ctl"><label for="mom-rate">Body turn rate</label><input type="range" id="mom-rate" min="0" max="150" value="34"><output id="mom-rate-out"></output></div>
+          <div class="ctl"><label for="mom-ib">Body inertia (×10⁻³ kg·m²)</label><input type="range" id="mom-ib" min="0.6" max="2.5" step="0.01" value="1.24"><output id="mom-ib-out"></output></div>
+          <p class="hint">34°/s is the firmware's top turn rate (MAX_RATE = 0.6 rad/s). The body inertia slider is there because ours is an estimate: the wings, drawers and battery added mass after it was computed, so the real number is probably higher.</p>
+        </div>
+        <div class="readout">
+          <div><b id="mom-ratio"></b>inertia ratio I_b : I_w</div>
+          <div><b id="mom-rpm"></b>wheel speed needed</div>
+          <div><b id="mom-max"></b>fastest body turn at the 2000 rpm wheel limit</div>
+          <div><b>2600 rpm</b>motor trips off above this</div>
+        </div>
+      </div>
+    </div>
+
+    <h3>2. Where is the sun? Two sensors and an atan2</h3>
+    <p>The two front BH1750 light sensors face 45° left and right of the nose. If a sensor's reading falls off with the cosine of the angle to the lamp, then for a lamp at angle θ:</p>
+    <div class="eq"><i>L</i> − <i>R</i> = 2<i>k</i> sin 45° sin θ ,   <i>L</i> + <i>R</i> = 2<i>k</i> cos 45° cos θ   ⇒   θ = atan2(<i>L</i> − <i>R</i>, <i>L</i> + <i>R</i>)<small>exact inside ±45° for a cosine sensor; the brightness k cancels, so lamp distance doesn't matter</small></div>
+    <p>Room light adds the same amount to every sensor, so the firmware subtracts the dimmest reading first (usually the rear sensor) from both front ones. If the rear sensor is the brightest, the sun is behind and the satellite spins round. If everything is under 80 lux, there's no sun and it searches. Drag the sun and watch where the estimate (red line) agrees and where it doesn't:</p>
+
+    <div class="widget" aria-label="Sun sensor playground">
+      <div class="titlebar"><span class="box close"></span><p class="title">Sun sensor playground</p><span class="box zoom"></span></div>
+      <div class="widget-body">
+        <canvas id="sun-cv" width="760" height="230" aria-label="Top view of the satellite with three light sensors and the sun, plus bar graphs of each sensor's reading"></canvas>
+        <div class="split" style="display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">
+          <div>
+            <div class="ctl"><label for="sun-angle">Sun angle</label><input type="range" id="sun-angle" min="-180" max="180" value="25"><output id="sun-angle-out"></output></div>
+            <div class="ctl"><label for="sun-room">Room light</label><input type="range" id="sun-room" min="0" max="400" value="60"><output id="sun-room-out"></output></div>
+          </div>
+          <div class="readout">
+            <div><b id="sun-true"></b>true angle</div>
+            <div><b id="sun-est"></b>firmware's estimate</div>
+            <div><b id="sun-gap"></b>estimate error</div>
+            <div><b>±45°</b>exact zone</div>
+          </div>
+        </div>
+        <p class="hint">Outside ±45° one front sensor goes dark and the estimate saturates, but it still points the right way, which is all the steering needs. The cosine response is our assumption; the BH1750's real angular response is one of the bench checks in <a href="#results">Results</a>.</p>
+      </div>
+    </div>
+
+    <h3>3. Steering: a cascade of three loops</h3>
+    <p>Angle error sets a wanted turn rate (P, capped at 0.6 rad/s). The gyro's rate error sets a wanted body acceleration (PI). Momentum turns that into a change of wheel speed. The motor loop holds the wheel at that speed.</p>
+    <div class="eq">ω<sub>want</sub> = clamp(1.5 · θ<sub>err</sub>, ±0.6)   α<sub>want</sub> = 5 (ω<sub>want</sub> − ω<sub>gyro</sub>) + ∫ …   Δω<sub>wheel</sub> = −(<i>I<sub>b</sub></i> α<sub>want</sub> / <i>I<sub>w</sub></i>) Δt<small>KP_ANGLE 1.5 /s, KP_RATE 5 /s, KI_RATE 2 /s², 100 Hz (pointing.c)</small></div>
+    <p>Two details make it work on a real bearing. <b>Stiction:</b> a small push never unsticks a bearing, so while the gyro sees no motion the integral grows at 16 rad/s³ until the body breaks free, then lets go fast once it overshoots the wanted rate. We never had to measure the friction. <b>Unloading:</b> once locked, the wheel slows gently enough that bearing friction holds the body still and soaks up the momentum, ramping up until the gyro sees slip, then backing off.</p>
+
+    <h3>4. Motor: field-oriented control without a current sensor</h3>
+    <p>The gimbal motor has 7 pole pairs. The AS5600 gives the rotor angle; the firmware turns it into an electrical angle and drives the three phases so the magnetic field sits 90 electrical degrees ahead of the rotor, which gives the most torque per volt. The SimpleFOC Mini has no current sensing, so the current limit is a voltage limit: <i>V</i><sub>max</sub> = <i>I</i><sub>max</sub> · <i>R</i><sub>phase</sub> + <i>k</i><sub>e</sub> ω. With <i>R</i> assumed 5 Ω (to be measured) and 2 A max.</p>
+
+    <h3>5. Solar wings: hill climbing on power</h3>
+    <p>Each wing is two Sanyo AM-5412 amorphous-silicon cells in series across a 47 Ω load. The ADS1115 reads the voltage, and power is <i>P</i> = <i>V</i>² / 47 Ω. At start-up each wing sweeps its whole ±85° range in 15° steps, goes to the brightest spot, then hill-climbs: better keeps going (and steps 1.5× bigger), clearly worse (over 1 %) turns back with half the step. It ends up rocking a degree or two round the peak, which costs a fraction of a percent of the power.</p>
+    <div class="widget" aria-label="Wing tracking demo">
+      <div class="titlebar"><span class="box close"></span><p class="title">Wing tracker (wings.c, on a model wing)</p><span class="box zoom"></span></div>
+      <div class="widget-body split">
+        <canvas id="wing-cv" width="560" height="220" aria-label="Plot of wing power against wing angle, with a dot showing where the tracker is"></canvas>
+        <div>
+          <div class="ctl"><label for="wing-sun">Lamp direction</label><input type="range" id="wing-sun" min="-80" max="80" value="20"><output id="wing-sun-out">20°</output></div>
+          <div class="readout" style="margin:10px 0">
+            <div><b id="wing-state"></b>state</div>
+            <div><b id="wing-angle"></b>wing angle</div>
+            <div><b id="wing-step"></b>step size</div>
+            <div><b id="wing-loss"></b>power lost vs peak</div>
+          </div>
+          <button type="button" class="btn small" id="wing-reset">Restart sweep</button>
+          <p class="hint">Move the lamp while it tracks: it follows without sweeping again. Runs at 2× the real 0.4 s step.</p>
+        </div>
+      </div>
+    </div>
+
+    <h2 id="structure">Logical structure</h2>
+    <p>Hover a block to see what it talks to. Each core owns one I²C bus, so the motor loop never waits behind an OLED update.</p>
+    <div class="blocks" aria-label="System block diagram">
+      <div class="col">
+        <div class="colhead">Sensors &amp; inputs</div>
+        <div class="node" id="b-bhf" data-links="b-core0">Front sun sensors ×2<small>BH1750 · I2C1 0x23 R / 0x5C L</small></div>
+        <div class="node" id="b-bhr" data-links="b-core0">Rear sun sensor<small>BH1750 · I2C0 0x23</small></div>
+        <div class="node" id="b-imu" data-links="b-core0">Gyro<small>MPU-6050 · I2C0 0x68</small></div>
+        <div class="node" id="b-enc" data-links="b-core1 b-foc">Wheel encoder<small>AS5600 · I2C1 0x36</small></div>
+        <div class="node" id="b-enc2" data-links="b-core0">Body encoder (stand)<small>AS5600 · I2C0 0x36</small></div>
+        <div class="node" id="b-adc" data-links="b-core0 b-wings">ADC: wings + battery<small>ADS1115 · I2C0 0x48 · A0 A1 A3</small></div>
+      </div>
+      <div class="col">
+        <div class="colhead">Pico 2 W (RP2350)</div>
+        <div class="node core" id="b-core1" data-links="b-enc b-foc">Core 1: motor<small>5 kHz FOC · 1 kHz wheel PI · motor.c, foc_math.c</small><span class="bus">I2C1</span><span class="bus">PWM GP2-4</span></div>
+        <div class="node core" id="b-core0" data-links="b-bhf b-bhr b-imu b-enc2 b-adc b-oled b-servo b-radio b-led b-core1">Core 0: brain<small>100 Hz: sun estimate · pointing · wings · moods · commands · self-tests · main.c</small><span class="bus">I2C0</span><span class="bus">PWM GP12-13</span><span class="bus">CYW43 radio</span></div>
+        <div class="node" id="b-radio" data-links="b-core0 b-ground">Radio<small>Wi-Fi AP "PatPat-Sat" · TCP 4242 · BLE "PatPat"</small></div>
+        <div class="node" id="b-ground" data-links="b-radio">Ground station (Mac)<small>station.py · live charts · Check everything · OLED mirror</small></div>
+      </div>
+      <div class="col">
+        <div class="colhead">Outputs &amp; power</div>
+        <div class="node" id="b-foc" data-links="b-core1 b-enc">Reaction wheel<small>SimpleFOC Mini → 2204 260 KV → 94 mm flywheel</small></div>
+        <div class="node" id="b-servo" data-links="b-core0 b-wings">Wing servos<small>2× MG90S · 50 Hz · ±85°</small></div>
+        <div class="node" id="b-wings" data-links="b-servo b-adc">Solar wings<small>2 × (2 AM-5412 in series) → 47 Ω</small></div>
+        <div class="node" id="b-oled" data-links="b-core0">Face<small>SSD1306 OLED · I2C0 0x3C</small></div>
+        <div class="node" id="b-led" data-links="b-core0">LED GP8 · buzzer GP14<small>blink idle, solid when locked, beep on fault</small></div>
+        <div class="node" id="b-pwr">Power<small>3S LiPo → 5 A fuse → switch → SimpleFOC; 5 V buck → VSYS (Schottky) + servos</small></div>
+      </div>
+    </div>
+    <h3>Pointing states</h3>
+    <div class="fsm" aria-label="Pointing state machine">
+      <span class="st">SEARCH<small>no sun: turn at 0.4 rad/s</small></span><i>sun ahead →</i>
+      <span class="st">TURN<small>rate ∝ error</small></span><i>|err| &lt; 1.5° →</i>
+      <span class="st" style="background:var(--label)">LOCKED<small>bleed wheel speed</small></span><i>|err| &gt; 3° → TURN</i>
+      <span class="st">UNLOAD<small>wheel &gt; 95 % of limit: stop and bleed to 40 %</small></span>
+      <span class="st" style="border-style:dashed">FAULT<small>motor off, crosses on the face</small></span>
+    </div>
+    <p>The 1.5° in / 3° out band is hysteresis: without it the satellite would chatter on and off the lock at the edge.</p>
+
+    <h2 id="tradeoffs">Hardware / software tradeoffs</h2>
+    <table class="numbers prose">
+      <tr><th>Choice</th><th>Done in hardware</th><th>Done in software instead</th><th>Why</th></tr>
+      <tr><td>Motor current limit</td><td>No current sensor on the SimpleFOC Mini</td><td>Voltage limit from phase resistance and back-EMF</td><td>Cheaper and smaller driver; costs accuracy, so the limit is conservative (2 A).</td></tr>
+      <tr><td>Bearing friction</td><td>Seals out of the 608s to cut drag</td><td>Stiction-breaking integral that grows until the gyro sees motion</td><td>Friction changes with temperature and wear; software adapts, so we never measure it.</td></tr>
+      <tr><td>Sun direction</td><td>Three cheap digital lux sensors</td><td>atan2 estimate with room-light subtraction</td><td>Solar cells as sun sensors (the first plan) are slow and noisy; BH1750s are I²C and calibrated in lux.</td></tr>
+      <tr><td>Bus timing</td><td>Two I²C buses</td><td>Each core owns one</td><td>The 5 kHz motor loop must never wait behind a 1 KB OLED frame.</td></tr>
+      <tr><td>Wing tracking</td><td>Fixed 47 Ω load, no MPPT converter</td><td>Hill-climb on the angle instead of the operating point</td><td>Simpler: we optimise where the wing points, not the electrical load.</td></tr>
+      <tr><td>Two AS5600s at 0x36</td><td>Same address, can't share a bus</td><td>Put one on each bus</td><td>No address pin on the AS5600.</td></tr>
+      <tr><td>Telemetry</td><td>Pico 2 W's own radio</td><td>BLE UART + Wi-Fi AP + text protocol</td><td>No cable to a spinning satellite; campus Wi-Fi blocks Picos, so it makes its own network.</td></tr>
+    </table>
+
+    <h2 id="ip-hld">Patents, copyrights and trademarks</h2>
+    <p>Reaction-wheel attitude control is decades old and widely published; we did not file or search patents beyond confirming that the textbook method is what we use, and nothing here is novel enough to patent. The frame imitates the <b>shape</b> of the EnduroSat 1U structure from its public datasheet, re-drawn from scratch in our own CAD script for a non-commercial class model; "EnduroSat" and "CubeSat" are used only to describe what it looks like. The eye animation is inspired by RoboEyes-style animations but the code (eyes.c) is our own. Third-party code we link against is listed in <a href="#ip">Conclusions → IP</a>.</p>
+  </div>
+</section>
+
+<!-- ======================================================= SIMULATOR -->
+<section class="window" id="try" aria-labelledby="t-try">
+  <div class="titlebar"><span class="box close"></span><h2 class="title" id="t-try">Try it: steer Pat Pat</h2><span class="box zoom"></span></div>
+  <div class="labelbar"></div>
+  <div class="window-body">
+    <p>This runs the satellite's real pointing code (<code>pointing_step()</code> from <code>pointing.c</code>, ported line by line) and the real eye code, at 100 Hz, against a model of the satellite on its bearing. <b>Drag the lamp</b> around the track and watch it turn. Pat it to knock it off target. Put the bearing seals back in to see why we took them out. <span class="sim-tag sim">SIMULATED</span> The plant (friction, sensor response, motor torque) is our model, not a measurement.</p>
+    <div class="sim-grid">
+      <div class="sim-stage">
+        <canvas id="sim-cv" width="640" height="460" tabindex="0" aria-label="Top view of the satellite on its stand with a draggable lamp. Arrow keys also move the lamp."></canvas>
+        <canvas id="sim-plot" width="640" height="200" style="margin-top:10px" aria-label="Live plot of pointing error and wheel speed over the last 20 seconds"></canvas>
+      </div>
+      <div class="side-stack">
+        <div class="oled" style="align-self:center"><canvas id="sim-eyes" role="img" aria-label="Pat Pat's face in the simulation"></canvas></div>
+        <p class="hint" style="text-align:center">mood: <b id="sim-mood">idle</b></p>
+        <ul class="modes" id="sim-modes"><li data-m="SEARCH">SEARCH</li><li data-m="TURN">TURN</li><li data-m="LOCKED">LOCKED</li><li data-m="UNLOAD">UNLOAD</li><li data-m="IDLE">IDLE</li></ul>
+        <div class="readout">
+          <div><b id="ro-err">0</b>pointing error</div>
+          <div><b id="ro-est">—</b>sensor estimate</div>
+          <div><b id="ro-rpm">0</b>wheel rpm</div>
+          <div><b id="ro-rate">0</b>body rate</div>
+        </div>
+        <div class="checks">
+          <label><input type="checkbox" id="sim-point" checked> pointing on</label>
+          <label><input type="checkbox" id="sim-lamp" checked> lamp on</label>
+          <label><input type="checkbox" id="sim-seals"> bearing seals in</label>
+        </div>
+        <div class="ctl" style="grid-template-columns:80px 1fr 50px"><label for="sim-room">Room light</label><input type="range" id="sim-room" min="0" max="300" value="40"><output id="sim-room-out">40 lx</output></div>
+        <div class="ctl" style="grid-template-columns:80px 1fr"><label for="sim-speed">Speed</label><select id="sim-speed"><option value="0.5">½×</option><option value="1" selected>1×</option><option value="3">3×</option></select></div>
+        <div class="btn-row">
+          <button type="button" class="btn default" id="sim-pat">Pat it!</button>
+          <button type="button" class="btn small" id="sim-jump">Move sun behind</button>
+          <button type="button" class="btn small" id="sim-pause">Pause</button>
+          <button type="button" class="btn small" id="sim-reset">Reset</button>
+        </div>
+        <p class="hint">Things to try: turn the lamp off for 10 s (worried eyes). Move the sun behind it (the rear sensor wins). Seals in: the wheel has to spin far faster for the same turn.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================================================= HARDWARE -->
+<section class="window" id="hardware" aria-labelledby="t-hw">
+  <div class="titlebar"><span class="box close"></span><h2 class="title" id="t-hw">3a. Program/hardware design: hardware</h2><span class="box zoom"></span></div>
+  <div class="labelbar"></div>
+  <div class="window-body">
+    <p>Every part, screw and wire was placed in <b>Workbench Studio</b>, a browser tool for planning electronics builds in 3D (written by a team member), before anything was cut or soldered. Its net checker resolves every wire through breadboard rows and rails and compares the result with the schematic, so "could someone else build this?" has a checked answer: the wiring tables in the build guide were generated from the same model.</p>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="hw-frame">Frame</button>
+      <button role="tab" data-tab="hw-wheel">Reaction wheel</button>
+      <button role="tab" data-tab="hw-drawer">Top drawer (breadboards)</button>
+      <button role="tab" data-tab="hw-power">Power</button>
+      <button role="tab" data-tab="hw-wings">Solar wings &amp; face</button>
+      <button role="tab" data-tab="hw-pins">Pin map</button>
+      <button role="tab" data-tab="hw-bom">Parts list</button>
+    </div>
+
+    <section class="panel" id="hw-frame"><h2>Frame</h2>
+      <p>The frame is generated by a Python script (<code>cad/frame.py</code>, build123d), so every change is a re-run, not a redraw. With the lid on it is a 120 mm cube with all edges rounded to 2 mm. It copies the EnduroSat 1U layout: a bottom element with a gusseted bearing cartridge, a top element whose ribbed cross carries the motor, and two side frames that are each one print (both legs, upper rail, sun-sensor seat, drawer ears). The electronics slide out the back in two drawers whose rear plates are the rear panel.</p>
+      <div class="fig-row free">
+        <figure class="fig"><a class="zoom" href="sat_open_frame.jpg"><img src="sat_open_frame.jpg" alt="Render of the frame with panels and lid off: ribbed top element, two drawers, legs" loading="lazy"></a><figcaption>Fig. 4. Panels off: top element, drawers, legs.</figcaption></figure>
+        <figure class="fig"><a class="zoom" href="sat_exploded.jpg"><img src="sat_exploded.jpg" alt="Exploded render: lid up, drawers out the back, front panel forward" loading="lazy"></a><figcaption>Fig. 5. Exploded: everything that comes off with a screwdriver.</figcaption></figure>
+      </div>
+      <ul>
+        <li><b>Turning:</b> the cube turns on a printed 8 mm axle in two 608 bearings (seals removed). A second AS5600 sits in the bottom element over a magnet glued to the top of the fixed axle, so the satellite knows its true angle on the stand: our ground truth for pointing accuracy.</li>
+        <li><b>Fasteners:</b> plain M3 screws and captive nuts in printed slots, no heat-set inserts and no threads in plastic. The frame's 30 screws stay in when anything else comes off.</li>
+        <li><b>Sun sensors:</b> the two front BH1750s sit in windows in the front legs, 45° either side of the nose; the rear one looks out the back. All three are hot-glued in.</li>
+        <li><b>Face:</b> a printed front mount hangs from the top skirt and holds the OLED behind an eye-mask window, plus the power switch, whose lever is the pet's antenna.</li>
+      </ul>
+      <div class="fig-row free">
+        <figure class="fig"><a class="zoom" href="front_mount_sections.png"><img src="front_mount_sections.png" alt="Section views of the front mount holding the OLED and switch" loading="lazy"></a><figcaption>Fig. 6. Section check: the OLED and switch on the front mount.</figcaption></figure>
+        <figure class="fig"><a class="zoom" href="encoder_carrier_sections.png"><img src="encoder_carrier_sections.png" alt="Section views of the bottom AS5600 carrier over the bearing" loading="lazy"></a><figcaption>Fig. 7. The body encoder's carrier drops into a keyed well on the upper bearing.</figcaption></figure>
+      </div>
+    </section>
+
+    <section class="panel" id="hw-wheel"><h2>Reaction wheel</h2>
+      <p>A 2204 260 KV gimbal motor (14 poles, 7 pole pairs) sits on the top element's hub, driven by a SimpleFOC Mini v1.1 (three half-bridges, enable and fault lines) straight from the battery. Gimbal motors have high-resistance windings, so they make torque at low speed without much current: exactly what a reaction wheel needs. An AS5600 under the hub reads a diametric magnet on the end of the shaft.</p>
+      <p>The flywheel is printed, with ten M5 × 10 steel bolts flush in counterbores round a 94 mm rim to put the mass where it counts. About 1.7–1.8 × 10⁻⁴ kg·m² from CAD. Fit all ten: a gap unbalances it.</p>
+      <figure class="fig"><a class="zoom" href="sat_flywheel.jpg"><img src="sat_flywheel.jpg" alt="Render of the printed flywheel and stand" loading="lazy"></a><figcaption>Fig. 8. Flywheel and stand from an earlier part set (the bolt pattern changed since).</figcaption></figure>
+    </section>
+
+    <section class="panel" id="hw-drawer"><h2>Top drawer: two half breadboards</h2>
+      <p>The whole circuit except power lives on two 400-point half breadboards joined side by side: <b>bb1</b> carries the Pico 2 W, the status LED, buzzer and reset button; <b>bb2</b> carries the 5 V rail, the battery divider and the wing load and guard resistors, and two I²C buses on its rails. The SimpleFOC Mini, ADS1115 and MPU-6050 plug in on dupont leads, and every sensor out in the frame comes in on a lead to its rail. 18 jumpers on the boards and 65 leads in. Battery and motor phases never touch the breadboards.</p>
+      <figure class="fig"><a class="zoom" href="studio_breadboard_build.jpg"><img src="studio_breadboard_build.jpg" alt="Studio 3D view of the breadboard build: two white breadboards with the Pico and colourful jumper wires, sensor modules, servos, solar wings and the power parts" loading="lazy"></a><figcaption>Fig. 9. The breadboard build in Studio: 38 parts, 99 wires, all net checks passing.</figcaption></figure>
+      <figure class="fig"><a class="zoom" href="breadboards_top_drawer.png"><img src="breadboards_top_drawer.png" alt="Hole-by-hole map of the two breadboards: numbered jumpers and lead positions" loading="lazy"></a><figcaption>Fig. 10. Hole-by-hole map from the build guide (numbered lines are jumpers, numbered dots are leads). Generated from the same model the net checker reads.</figcaption></figure>
+      <table class="numbers"><tr><th>Rail</th><th>bb1</th><th>bb2</th></tr>
+        <tr><td>Left +</td><td>3V3</td><td>+5V</td></tr><tr><td>Left −</td><td>GND</td><td>GND</td></tr>
+        <tr><td>Right +</td><td>3V3</td><td>SDA0</td></tr><tr><td>Right −</td><td>GND</td><td>SCL0</td></tr>
+        <tr><td>bb2 rows 12 / 14 (f–j)</td><td colspan="2">SDA1 / SCL1</td></tr></table>
+      <p class="hint">Check before power: with a meter, +5V, 3V3 and GND rails must not beep to each other, and some half boards split their rails in the middle.</p>
+    </section>
+
+    <section class="panel" id="hw-power"><h2>Power</h2>
+      <div class="flow"><span>3S LiPo 1300 mAh</span><i>→</i><span>XT60</span><i>→</i><span>5 A ATO fuse</span><i>→</i><span>MTS-101 switch</span><i>→</i><span>SimpleFOC VIN</span><i>+</i><span>5 V buck</span><i>→</i><span>1N5817 → Pico VSYS</span><i>+</i><span>servos (470 µF)</span></div>
+      <p>The power drawer holds the LiPo centred over the spin axis (so the mass stays balanced as it turns), the buck converter in a seat beside it, and the fuse, XT60 and bulk capacitor along the front. The Schottky diode lets the Pico take USB and the buck at the same time without back-feeding. A 100 k / 22 k divider brings the pack voltage into the ADS1115; the firmware cuts the motor under 3.3 V per cell. On the bench we use a 2S pack (<code>BATTERY_CELLS 2</code>); the satellite takes the 3S.</p>
+    </section>
+
+    <section class="panel" id="hw-wings"><h2>Solar wings &amp; face</h2>
+      <p>Two wings stick out of the side panels on MG90S micro servos, like a real satellite's solar array drive: the reaction wheel handles yaw, the servos tilt. Each wing holds two Sanyo AM-5412 amorphous-silicon cells (50 × 33 mm, about 2.2 V at peak power each) in series, slid in from the tip.</p>
+      <div class="fig-row free">
+        <figure class="fig"><a class="zoom" href="wing_render.png"><img src="wing_render.png" alt="Three renders of a solar wing: front, back with cells, back empty" loading="lazy"></a><figcaption>Fig. 11. A wing: two cells, rounded windows, horn pocket in the root.</figcaption></figure>
+        <figure class="fig"><a class="zoom" href="wings_preview.png"><img src="wings_preview.png" alt="Two renders of the cube with solar wings on servos" loading="lazy"></a><figcaption>Fig. 12. Wings on the cube (first version, 4 Dec).</figcaption></figure>
+      </div>
+      <p>The face is a 0.96" SSD1306 OLED. Every mood below is drawn by the firmware; this is the same code, running here.</p>
+      <div class="oled-wrap">
+        <div class="oled big"><canvas id="mood-eyes" role="img" aria-label="OLED face showing the selected mood"></canvas><span class="scr-label">eyes.c</span></div>
+        <ul class="moodbar" id="moodbar">
+          <li><button type="button" data-mood="idle" aria-pressed="true">idle</button></li><li><button type="button" data-mood="search">search</button></li><li><button type="button" data-mood="turn">turn</button></li><li><button type="button" data-mood="happy">happy</button></li><li><button type="button" data-mood="worried">worried</button></li><li><button type="button" data-mood="startled">startled</button></li><li><button type="button" data-mood="tired">tired</button></li><li><button type="button" data-mood="fault">fault</button></li>
+        </ul>
+        <div class="ctl" style="width:min(420px,100%)"><label for="mood-gaze">Gaze (sun estimate)</label><input type="range" id="mood-gaze" min="-1" max="1" step="0.01" value="0"><output id="mood-gaze-out">0.00</output></div>
+        <p class="mood-note" id="mood-note">idle: resting, not pointing. Glances somewhere new every 1.5 to 4 s.</p>
+      </div>
+      <figure class="fig"><a class="zoom" href="eyes_all_moods.png"><img src="eyes_all_moods.png" alt="Grid of 20 OLED frames rendered by the firmware's test program: open eyes, glances, happy arches, worried slants, big startled eyes, tired lids, crosses, blinks" loading="lazy"></a><figcaption>Fig. 13. Frames rendered by <code>test/run.sh</code> from eyes.c on the laptop: what the OLED shows, pixel for pixel.</figcaption></figure>
+    </section>
+
+    <section class="panel" id="hw-pins"><h2>Pin map</h2>
+      <table class="numbers"><tr><th>Pico pin</th><th>GPIO</th><th>To</th></tr>
+        <tr><td>1, 2</td><td>GP0, GP1</td><td>I2C0 SDA/SCL: MPU-6050, ADS1115, rear BH1750, OLED, body AS5600</td></tr>
+        <tr><td>4–7, 9</td><td>GP2–GP6</td><td>SimpleFOC IN1, IN2, IN3, EN, nFT</td></tr>
+        <tr><td>11</td><td>GP8</td><td>Status LED (330 Ω)</td></tr>
+        <tr><td>14, 15</td><td>GP10, GP11</td><td>I2C1 SDA/SCL: wheel AS5600, front BH1750s</td></tr>
+        <tr><td>16, 17</td><td>GP12, GP13</td><td>Servo right, left</td></tr>
+        <tr><td>19</td><td>GP14</td><td>Buzzer</td></tr>
+        <tr><td>20</td><td>GP15</td><td>MPU-6050 INT (wired, not used: the gyro is polled)</td></tr>
+        <tr><td>30</td><td>RUN</td><td>Reset button</td></tr>
+        <tr><td>36 / 39</td><td>3V3 / VSYS</td><td>3.3 V to every sensor / 5 V in through the Schottky</td></tr>
+      </table>
+      <p>ADS1115: A0 battery (100 k over 22 k), A1 right wing, A3 left wing (each across 47 Ω, through 10 k).</p>
+    </section>
+
+    <section class="panel" id="hw-bom"><h2>Parts list</h2>
+      <table class="numbers prose"><tr><th>Part</th><th>Qty</th><th>Job</th><th>Cost</th></tr>
+        <tr><td>Raspberry Pi Pico 2 W</td><td>1</td><td>flight computer + radio</td><td><span class="fill">$</span></td></tr>
+        <tr><td>2204 260 KV gimbal motor</td><td>1</td><td>reaction wheel</td><td><span class="fill">$</span></td></tr>
+        <tr><td>SimpleFOC Mini v1.1</td><td>1</td><td>3-phase driver</td><td><span class="fill">$</span></td></tr>
+        <tr><td>AS5600 magnetic encoder</td><td>2</td><td>wheel angle, body angle</td><td><span class="fill">$</span></td></tr>
+        <tr><td>MPU-6050 (GY-521)</td><td>1</td><td>gyro</td><td><span class="fill">$</span></td></tr>
+        <tr><td>BH1750 (GY-302)</td><td>3</td><td>sun sensors</td><td><span class="fill">$</span></td></tr>
+        <tr><td>ADS1115</td><td>1</td><td>wing power, battery</td><td><span class="fill">$</span></td></tr>
+        <tr><td>SSD1306 0.96" OLED</td><td>1</td><td>face</td><td><span class="fill">$</span></td></tr>
+        <tr><td>MG90S micro servo</td><td>2</td><td>wing tilt</td><td><span class="fill">$</span></td></tr>
+        <tr><td>Sanyo AM-5412 cell</td><td>4</td><td>solar wings</td><td><span class="fill">$</span></td></tr>
+        <tr><td>Ovonic 3S 1300 mAh LiPo</td><td>1</td><td>battery</td><td><span class="fill">$</span></td></tr>
+        <tr><td>5 V buck converter</td><td>1</td><td>Pico + servos</td><td><span class="fill">$</span></td></tr>
+        <tr><td>608-2RS bearing</td><td>2</td><td>turntable (seals removed)</td><td><span class="fill">$</span></td></tr>
+        <tr><td>Half breadboard 400</td><td>2</td><td>top drawer</td><td><span class="fill">$</span></td></tr>
+        <tr><td>Fuse, holder, XT60, switch, 1N5817, 470 µF, resistors, LED, buzzer, button</td><td>—</td><td>power + glue</td><td><span class="fill">$</span></td></tr>
+        <tr><td>M3/M2/M5 screws, nuts, PLA</td><td>—</td><td>frame, flywheel</td><td><span class="fill">$</span></td></tr>
+        <tr><td colspan="3"><b>Total</b></td><td><span class="fill">$</span></td></tr>
+      </table>
+    </section>
+  </div>
+</section>
+
+<!-- ======================================================= SOFTWARE -->
+<section class="window" id="software" aria-labelledby="t-sw">
+  <div class="titlebar"><span class="box close"></span><h2 class="title" id="t-sw">3b. Program/hardware design: software</h2><span class="box zoom"></span></div>
+  <div class="labelbar"></div>
+  <div class="window-body">
+    <table class="numbers prose"><tr><th></th><th>Core 1 · <code>motor.c</code></th><th>Core 0 · <code>main.c</code></th></tr>
+      <tr><td>Rate</td><td>5 kHz FOC (25 kHz PWM), 1 kHz wheel-speed PI</td><td>100 Hz</td></tr>
+      <tr><td>Bus</td><td>I2C1: wheel AS5600, front sun sensors</td><td>I2C0: gyro, rear sun, ADS1115, OLED, body AS5600; servo PWM; radio</td></tr>
+      <tr><td>Job</td><td>Hold the wheel at the speed asked for; shut off on any fault</td><td>Decide what speed to ask for; wings; moods; commands; telemetry</td></tr></table>
+
+    <h3>The tricky parts</h3>
+    <details class="fold" open><summary>Start-up alignment: the motor learns itself</summary><div>
+      <p>At power-on the motor turns its field one full electrical turn, open loop, and watches the encoder. From that it learns which way the encoder counts, checks there really are 7 pole pairs, and then pulls the rotor onto electrical zero to learn the angle offset. The wheel twitches for about 3 s. Get any of this wrong and FOC pushes the field the wrong way: the motor stalls or runs away. So each check is a fault the motor reports instead of guessing.</p></div></details>
+    <details class="fold"><summary>Never let the motor wait: one bus per core</summary><div>
+      <p>An OLED frame is 1 KB over I²C, several milliseconds. If the motor loop had to wait for the bus it would miss many 200 µs periods and the wheel would cog. So the wheel encoder lives alone on I2C1 with the two front sun sensors, read by core 1 between motor steps, and core 0 owns I2C0. The <code>status</code> command prints the worst motor-loop time and how many periods ran late, to prove it on the bench.</p></div></details>
+    <details class="fold"><summary>Stiction: pushing harder until it moves</summary><div>
+<pre class="code">// Bearing friction is unknown and a small error alone would never unstick it. So while the body is
+// stuck, keep pushing harder until the gyro sees it move.
+float rate_error = p->rate_cmd - gyro;
+bool stuck = fabsf(gyro) &lt; STUCK_RATE;
+float growth = stuck ? STUCK_RAMP * signf(p->rate_cmd) : c->ki_rate * rate_error;
+p->rate_integral = clampf(p->rate_integral + growth * dt, -MAX_PUSH, MAX_PUSH);
+// Going faster than asked means the push is too big now: let go quickly
+bool too_fast = gyro * p->rate_cmd > 0.0f &amp;&amp; fabsf(gyro) > fabsf(p->rate_cmd);
+if (too_fast) p->rate_integral *= 1.0f - dt / LET_GO_S;</pre>
+      <p class="hint">From pointing.c. Breaking free takes more push than staying moving; without the let-go the body overshoots and sticks on the far side.</p></div></details>
+    <details class="fold"><summary>Wheel saturation: give the momentum to the bearing</summary><div>
+      <p>Every turn leaves some speed in the wheel (bearing drag eats body motion, not wheel motion). Eventually it reaches its 2000 rpm limit and can't turn the body any more. Real satellites dump it with magnetorquers or thrusters; ours slows the wheel so gently that bearing friction holds the body still and absorbs the momentum. It ramps up the slow-down rate until the gyro sees the body slip, then backs off 10 %.</p></div></details>
+    <details class="fold"><summary>Two radios, one loop</summary><div>
+      <p>The Pico 2 W's CYW43 chip runs Wi-Fi and Bluetooth LE at once. The satellite makes its own network (<b>PatPat-Sat</b>, 192.168.4.1, with a tiny DHCP server) because campus Wi-Fi won't let a Pico on, and advertises a BLE UART called <b>PatPat</b> so a laptop can stay on its normal Wi-Fi. The radio stack is polled from core 0's loop, so core 1 is never interrupted. Every serial command works over USB, TCP and BLE alike.</p></div></details>
+
+    <h3>Commands and self-tests</h3>
+    <p>Everything is driven by short text commands, the same over USB, Wi-Fi and Bluetooth: <code>status</code>, <code>point</code>, <code>wheel 300</code>, <code>stop</code>, <code>wings on</code>, <code>wing r 30</code>, <code>log on</code> (10 Hz CSV), <code>set kp_angle 2</code>, <code>mood happy</code>, <code>screen on</code> (streams the OLED to the ground station). <code>test all</code> checks every part that can be checked without moving and prints one line each: <code>TEST &lt;name&gt; PASS|FAIL|WARN|LOOK</code>.</p>
+    <table class="numbers prose"><tr><th>Test</th><th>Checks</th></tr>
+      <tr><td>i2c</td><td>who answers on I2C0: 0x68, 0x48, 0x23, 0x3C, 0x36</td></tr>
+      <tr><td>imu</td><td>WHO_AM_I, the INT wire, gyro drift and noise over 100 still samples</td></tr>
+      <tr><td>adc</td><td>battery and both wings (over 3 V on a wing is flagged)</td></tr>
+      <tr><td>light</td><td>all three BH1750s read and are in range</td></tr>
+      <tr><td>enc</td><td>both AS5600s: magnet found, not too weak or strong</td></tr>
+      <tr><td>driver</td><td>SimpleFOC fault line and motor-loop timing</td></tr>
+      <tr><td>wifi</td><td>Wi-Fi up, Bluetooth advertising</td></tr>
+      <tr><td>oled, led, buzzer</td><td>LOOK tests: white then checkerboard, 3 blinks, 3 beeps</td></tr>
+      <tr><td>servos, wheel</td><td>only by name: they move. Each wing 0, +30, −30, 0; wheel holds 300 rpm within 25 %</td></tr></table>
+    <p>The <b>ground station</b> (<code>ground/station.py</code>, plain macOS Python) opens a page with live charts, every command as a button, a <b>Check everything</b> button that runs the tests into a table, a live copy of the OLED, and saves logs. A pretend satellite (<code>fake_sat.py</code>) speaks the same protocol so the page could be built before the hardware.</p>
+
+    <h3>How we tested software without hardware</h3>
+    <p><code>test/run.sh</code> compiles the motor maths, the pointing law, the wing tracker and the eyes for the laptop and runs them against models: a model satellite on a frictional bearing, a model wing under a lamp. It also draws every mood into an image (Fig. 13). These tests caught sign errors and the bearing-seal problem before any part arrived.</p>
+
+    <h3 id="didnt-work">Things we tried that did not work (or we changed our minds on)</h3>
+    <ul class="evolve">
+      <li><time>30 Oct</time><span class="was">3 Picos, CAN, VGA ground station, MPPT</span><span class="now">One Pico 2 W + laptop ground station</span>Too many boards to finish and debug in four weeks.</li>
+      <li><time>30 Oct</time><span class="was">Brushed DC motor + TB6612</span><span class="now">Gimbal motor + FOC</span>Brushed motors are rough at low speed; a reaction wheel lives at low speed. The Lab 3 MOSFET also faded under load.</li>
+      <li><time>4 Nov</time><span class="was">Sealed 608 bearings</span><span class="now">Seals out</span><span class="sim-tag sim">SIMULATED</span> Sealed: ~1000 rpm of wheel for a 60° turn. Seals out: 140 rpm.</li>
+      <li><time>4–6 Nov</time><span class="was">One-piece printed shell</span><span class="now">EnduroSat-style open frame with drawers</span>The shell had no way in to fix wiring. Drawers slide out the back.</li>
+      <li><time>4 Dec</time><span class="was">Solar cells flat on the body</span><span class="now">Wings on servos</span>Body cells only face the lamp when the body does; wings give a second, independent tracking problem to solve.</li>
+      <li><time>5 Dec</time><span class="was">Thin sun-sensor slot in the leg</span><span class="now">Solid columns beside the sensor</span>Printed side frames snapped at the slot (about 15 mm² left). Now about 150 mm².</li>
+      <li><time>6 Dec</time><span class="was">DROK buck lying flat</span><span class="now">Taller buck in a floor seat</span>Measured 30.7 mm tall: it could not pass over the rail lip (30.5 mm). Redesigned the drawer.</li>
+      <li><time>6 Dec</time><span class="was">Soldered 80 × 81 mm perfboard</span><span class="now">Two half breadboards</span>The perfboard layout was finished and net-checked, but breadboards let us swap and re-test modules during bring-up. <span class="fill">why, in your words</span></li>
+      <li><time>Nov</time><span class="was">INA219s on the solar cells</span><span class="now">ADS1115 across a 47 Ω load</span>One ADC reads both wings and the battery; fewer boards on the bus.</li>
+    </ul>
+
+    <h3 id="ai">AI use</h3>
+    <p>We used Claude (Anthropic) heavily, and we want to be exact about where:</p>
+    <table class="numbers prose"><tr><th>What</th><th>AI's part</th><th>Our part</th><th>How it was checked</th></tr>
+      <tr><td>Satellite firmware (all of <code>satellite/src</code>)</td><td>Written by Claude, first from the request "write the firmware" (4 Nov), then revised as the hardware changed. Every file says "AI-written" at the top.</td><td><span class="fill">what you wrote, changed, debugged</span></td><td>Laptop tests on models; bench bring-up order step by step (<code>satellite/README.md</code>)</td></tr>
+      <tr><td>Ground station + fake satellite</td><td>Written by Claude</td><td><span class="fill">___</span></td><td>Run against <code>fake_sat.py</code>, then the board</td></tr>
+      <tr><td>Frame CAD (<code>cad/frame.py</code>)</td><td>Generated by Claude from our sketches, photos and decisions</td><td>Every design decision (EnduroSat shape, drawers, wings, no inserts, glue not screws), printing and test-fitting</td><td>Clash and slide-out checks in CAD; real prints</td></tr>
+      <tr><td>Wiring model, schematic, breadboard layout</td><td>Generated by scripts Claude wrote</td><td>Chose parts and layout rules; built the boards</td><td>Net check: Studio nets vs schematic (28/28), KiCad ERC</td></tr>
+      <tr><td>This web page</td><td>Drafted by Claude, including the interactive demos</td><td><span class="fill">___</span></td><td>Read through by the team</td></tr>
+    </table>
+    <p>The prompt log is in <span class="fill">appendix / link</span>. Things the AI got wrong that we caught: <span class="fill">e.g. pin order, a sign, a part that didn't fit</span>.</p>
+  </div>
+</section>
+
+<!-- ======================================================= RESULTS -->
+<section class="window" id="results" aria-labelledby="t-res">
+  <div class="titlebar"><span class="box close"></span><h2 class="title" id="t-res">4. Results</h2><span class="box zoom"></span></div>
+  <div class="labelbar"></div>
+  <div class="window-body">
+    <p>Each row below is a test with a pass mark set <b>before</b> measuring. "Expected" comes from the simulation or the datasheet; "measured" gets filled from the bench. The body AS5600 on the stand gives the true angle, so pointing accuracy is measured, not eyeballed.</p>
+    <table class="numbers prose"><tr><th>Test</th><th>How</th><th>Expected</th><th>Measured</th><th>Pass?</th></tr>
+      <tr><td>Motor loop worst time</td><td><code>status</code>, wheel at 1000 rpm</td><td>&lt; 200 µs, late ≈ 0</td><td><span class="fill">µs</span></td><td><span class="fill">✓/✗</span></td></tr>
+      <tr><td>Wheel holds speed</td><td><code>test wheel</code></td><td>300 rpm ± 25 %</td><td><span class="fill">rpm</span></td><td><span class="fill">✓/✗</span></td></tr>
+      <tr><td>60° slew settle time</td><td>lamp moved 60°, <code>log on</code></td><td>2.7 s <span class="sim-tag sim">SIM</span></td><td><span class="fill">s</span></td><td><span class="fill">✓/✗</span></td></tr>
+      <tr><td>Peak wheel speed, 60° slew</td><td>same log</td><td>140 rpm <span class="sim-tag sim">SIM</span></td><td><span class="fill">rpm</span></td><td><span class="fill">✓/✗</span></td></tr>
+      <tr><td>Sun behind: find and lock</td><td>lamp at 180°</td><td>9.4 s <span class="sim-tag sim">SIM</span></td><td><span class="fill">s</span></td><td><span class="fill">✓/✗</span></td></tr>
+      <tr><td>Pointing accuracy, locked</td><td>body AS5600 vs lamp angle, 60 s</td><td>within 3°</td><td><span class="fill">° mean / max</span></td><td><span class="fill">✓/✗</span></td></tr>
+      <tr><td>Gyro drift</td><td><code>test imu</code></td><td>small after <code>calgyro</code></td><td><span class="fill">°/s</span></td><td><span class="fill">✓/✗</span></td></tr>
+      <tr><td>Sun estimate vs true angle</td><td>turn by hand, compare to body AS5600</td><td>exact within ±45° (cosine model)</td><td><span class="fill">° error</span></td><td><span class="fill">✓/✗</span></td></tr>
+      <tr><td>Wing tracking</td><td><code>wings on</code>, compare to a manual sweep</td><td>&gt; 99 % of peak power</td><td><span class="fill">%</span></td><td><span class="fill">✓/✗</span></td></tr>
+      <tr><td>Battery life, pointing</td><td>full charge to cutoff</td><td><span class="fill">min</span></td><td><span class="fill">min</span></td><td><span class="fill">✓/✗</span></td></tr>
+    </table>
+
+    <div class="widget" aria-label="Log plotter">
+      <div class="titlebar"><span class="box close"></span><p class="title">Plot a flight log</p><span class="box zoom"></span></div>
+      <div class="widget-body">
+        <p class="hint">Paste or drop a CSV captured with <code>log on</code> (columns <code>ms,mode,sun_deg,gyro,wheel_rpm,…,body_deg</code>). It plots the sun error and wheel speed and works out settle time. Nothing is uploaded; then <b>Save PNG</b> and put the image in this section.</p>
+        <textarea id="log-in" rows="4" style="width:100%; font:12px var(--mono); border:1px solid #000; padding:6px" placeholder="drop a .csv file here, or paste the lines"></textarea>
+        <div class="btn-row"><button type="button" class="btn small" id="log-plot">Plot</button><button type="button" class="btn small" id="log-png">Save PNG</button><span class="hint" id="log-stats"></span></div>
+        <canvas id="log-cv" width="900" height="280" aria-label="Plot of the pasted log"></canvas>
+      </div>
+    </div>
+
+    <h3>Speed of execution</h3>
+    <p>The motor loop runs every 200 µs; <code>status</code> reports its worst case and late count. Pointing and sensors run at 100 Hz, telemetry at 5–10 Hz, the face at about 12 frames a second (one 128-byte strip per 100 Hz tick, so a frame never holds up the loop). Measured worst motor loop: <span class="fill">µs</span>. Scope capture of a GPIO toggled each motor step: <span class="fill">image</span>.</p>
+    <h3>Accuracy</h3>
+    <p>See the table. The simulated numbers came from the 4 November model (older frame, body inertia since increased), so they are a guide, not a promise.</p>
+    <h3>Safety</h3>
+    <ul>
+      <li><b>Electrical:</b> 5 A fuse right after the battery, a physical switch, battery and motor currents kept off the breadboards, and a low-voltage cutoff at 3.3 V per cell so the LiPo is never over-discharged.</li>
+      <li><b>Mechanical:</b> wheel speed capped at 2000 rpm, motor tripped at 2600 rpm. The flywheel sits under the lid. The bring-up order keeps the satellite held until the wheel is proven.</li>
+      <li><b>Motor faults:</b> shuts off on encoder lost, no magnet, rotor didn't move, wrong pole count, driver fault, over-speed, stall, or the main loop stopping (watchdog between cores). The face shows crosses and the buzzer beeps.</li>
+      <li><b>Start-up:</b> pointing doesn't start by itself unless built with <code>AUTO_POINT 1</code> for the demo; servos stay limp until told an angle, so the wings don't jump.</li>
+    </ul>
+    <h3>Usability</h3>
+    <p>The face is the user interface: anyone can tell what Pat Pat is doing without reading a number. The LED and buzzer back it up. For us, every part has a one-word self-test, every gain can be changed live with <code>set</code>, and the ground station shows everything wirelessly. Comments from people who tried it: <span class="fill">___</span></p>
+  </div>
+</section>
+
+<!-- ======================================================= CONCLUSIONS -->
+<section class="window" id="conclusions" aria-labelledby="t-con">
+  <div class="titlebar"><span class="box close"></span><h2 class="title" id="t-con">5. Conclusions</h2><span class="box zoom"></span></div>
+  <div class="labelbar"></div>
+  <div class="window-body">
+    <h3>Did it meet expectations?</h3>
+    <p><span class="fill">Write this once the results table is filled: what worked first time, what didn't, how close the real settle time and accuracy came to the simulation.</span></p>
+    <h3>What we'd do differently</h3>
+    <ol>
+      <li><b>Measure the plant first.</b> Motor phase resistance, bearing drag and the real body inertia (a quick swing test) would have replaced three guesses in the model.</li>
+      <li><b>Freeze the mechanical design earlier.</b> The frame went through four big redesigns; each one moved sensors and wires.</li>
+      <li><b>Prototype the risky part alone.</b> A bare wheel on a bearing would have shown the friction problem with real parts, not only in simulation.</li>
+      <li><span class="fill">your own</span></li>
+    </ol>
+    <h3>Standards</h3>
+    <ul>
+      <li><b>I²C</b> (NXP UM10204) for every sensor, at standard speeds, with each core owning one bus.</li>
+      <li><b>Bluetooth LE and 802.11n Wi-Fi</b> through the Pico 2 W's on-board radio module. We use it as supplied and don't modify the RF hardware or antenna, so we rely on Raspberry Pi's certification of the module; we did not test emissions ourselves.</li>
+      <li><b>Servo PWM:</b> the hobby convention, 50 Hz with 1.5 ms centre.</li>
+      <li><b>LiPo safety:</b> balance charger, fuse, low-voltage cutoff, never left charging unattended.</li>
+      <li><b>CubeSat Design Specification</b> (Cal Poly): we borrow the 1U look only; at 120 mm and with an exposed wheel, Pat Pat is not a flight-standard CubeSat.</li>
+    </ul>
+    <h3 id="ip">Intellectual property</h3>
+    <ul>
+      <li><b>Reused code:</b> the Raspberry Pi Pico SDK (BSD-3), lwIP (BSD) for Wi-Fi, BTstack for Bluetooth (licensed by Raspberry Pi for use on Pico W boards). Our firmware links against these; it copies no other project's code.</li>
+      <li><b>Someone else's design:</b> the frame's shape follows EnduroSat's public 1U structure drawings, redrawn from scratch for a class model. The SimpleFOC Mini board is open hardware; we use the board, not the SimpleFOC library.</li>
+      <li><b>Public domain:</b> <span class="fill">none / list</span>.</li>
+      <li><b>Reverse engineering, NDAs, samples:</b> none.</li>
+      <li><b>Patent opportunities:</b> none we see; reaction-wheel pointing is well-known art. The adaptive stiction push and friction-based wheel unloading are tidy for a bearing-mounted demo but not novel.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ======================================================= APPENDICES -->
+<section class="window" id="appendix" aria-labelledby="t-app">
+  <div class="titlebar"><span class="box close"></span><h2 class="title" id="t-app">Appendices</h2><span class="box zoom"></span></div>
+  <div class="labelbar"></div>
+  <div class="window-body">
+    <nav class="partnav" aria-label="Appendices"><a href="#appendix-a">A. Permissions</a><a href="#appendix-code">B. Code</a><a href="#appendix-sch">C. Schematics</a><a href="#appendix-tasks">D. Tasks</a><a href="#appendix-ref">E. References</a></nav>
+
+    <h2 id="appendix-a">Appendix A: Permissions</h2>
+    <!-- CHECK: the group must agree on both sentences. Use the "does not approve" wording if anyone objects. -->
+    <div class="permit">
+      <p>The group approves this report for inclusion on the course website.</p>
+      <p>The group approves the video for inclusion on the course youtube channel.</p>
+    </div>
+
+    <h2 id="appendix-code">Appendix B: Program listings</h2>
+    <p>The complete, commented source as submitted. Pick a file. The repository also has the build scripts (<code>build.sh</code>, <code>CMakeLists.txt</code>) and the ground station's web page.</p>
+    <div class="codeview">
+      <ul class="files">
+{{CODE_BUTTONS}}
+      </ul>
+      <div class="src"><div class="src-head"><span></span><span class="lines"></span></div><pre></pre></div>
+    </div>
+
+    <h2 id="appendix-sch">Appendix C: Schematics</h2>
+    <figure class="fig"><a class="zoom" href="schematic_top_drawer.png"><img src="schematic_top_drawer.png" alt="KiCad schematic of the satellite's electronics: Pico 2 W, motor driver, sensors, wings, power" loading="lazy"></a><figcaption>Fig. 14. Full schematic (KiCad), the same nets as the breadboards in Fig. 10. Click to zoom.</figcaption></figure>
+    <div class="flip">
+      <div class="flip-btns"><button type="button" aria-pressed="true" data-src="breadboards_top_drawer.png" data-alt="Breadboard hole map">Breadboards (as built)</button><button type="button" aria-pressed="false" data-src="perfboard_component_side.png" data-alt="Perfboard component side">Perfboard, parts side</button><button type="button" aria-pressed="false" data-src="perfboard_solder_side.png" data-alt="Perfboard solder side">Perfboard, solder side</button></div>
+      <a class="zoom" href="breadboards_top_drawer.png"><img src="breadboards_top_drawer.png" alt="Breadboard hole map" loading="lazy"></a>
+      <p class="hint">The perfboard layout (80 × 81 mm, sized for the drawer) is the same circuit; every net was checked against it.</p>
+    </div>
+
+    <h2 id="appendix-tasks">Appendix D: Who did what</h2>
+    <table class="numbers prose"><tr><th>Member</th><th>Tasks</th></tr>
+      <tr><td><span class="fill">name</span></td><td><span class="fill">e.g. frame design and printing, wiring model, firmware bring-up</span></td></tr>
+      <tr><td><span class="fill">name</span></td><td><span class="fill">___</span></td></tr>
+      <tr><td><span class="fill">name</span></td><td><span class="fill">___</span></td></tr>
+      <tr><td>Everyone</td><td>Proposal, testing, demo, this report</td></tr></table>
+
+    <h2 id="appendix-ref">Appendix E: References</h2>
+    <div class="two">
+      <div>
+        <h3>Data sheets</h3>
+        <ul>
+          <li>Raspberry Pi, RP2350 datasheet; Pico 2 W datasheet</li>
+          <li>InvenSense, MPU-6000/MPU-6050 product specification and register map</li>
+          <li>ROHM, BH1750FVI ambient light sensor</li>
+          <li>ams OSRAM, AS5600 magnetic rotary position sensor</li>
+          <li>Texas Instruments, ADS1115 16-bit ADC</li>
+          <li>Solomon Systech, SSD1306 OLED controller</li>
+          <li>Texas Instruments, DRV8313 (on the SimpleFOC Mini)</li>
+          <li>Panasonic (Sanyo), Amorton AM-5412 solar cell</li>
+          <li>TowerPro, MG90S servo</li>
+        </ul>
+        <h3>Vendor sites</h3>
+        <ul><li>SimpleFOC Mini v1.1 documentation (docs.simplefoc.com)</li><li>EnduroSat 1U CubeSat structure datasheet</li><li><span class="fill">where the parts were bought</span></li></ul>
+      </div>
+      <div>
+        <h3>Code and designs from others</h3>
+        <ul><li>Raspberry Pi Pico SDK and pico-examples</li><li>lwIP, BTstack (via the Pico SDK)</li><li>V. Hunter Adams, ECE 4760 course demos and handouts (vanhunteradams.com)</li></ul>
+        <h3>Background</h3>
+        <ul>
+          <li>Cal Poly, CubeSat Design Specification</li>
+          <li>F. L. Markley and J. L. Crassidis, <i>Fundamentals of Spacecraft Attitude Determination and Control</i>, Springer, 2014 (reaction wheels, momentum unloading)</li>
+          <li>SimpleFOC documentation: FOC theory, voltage-mode torque control</li>
+          <li>Perturb-and-observe maximum power point tracking (the idea behind the wing hill-climb)</li>
+          <li>ECE 4760 final project handout, Fall 2026</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+<footer class="statusbar">
+  <span>Pat Pat Satellite · ECE 4760 · Fall 2026</span>
+  <a href="#top">Back to top</a>
+  <span>Design system: ninadrummond.com, System 7 on purpose.</span>
+</footer>
+{{CODE_BLOBS}}
+<script src="mac.js"></script>
+<script src="patpat.js"></script>
+<script src="logplot.js"></script>
+</body>
+</html>

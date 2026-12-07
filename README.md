@@ -8,6 +8,7 @@ micro servos. There are two Pico Ws:
 | [`satellite/`](satellite/) | Pico 2 W, inside the satellite | Reaction wheel (SimpleFOC Mini + 2204 gimbal motor + AS5600), MPU-6050 gyro, three BH1750 sun sensors, solar wings on two MG90S servos read by an ADS1115, OLED eyes |
 | [`ground/`](ground/) | The Mac | Ground station: talks to the satellite over Bluetooth or Wi-Fi, live charts, runs the self-tests, saves logs |
 | `test-stand/` | Pico W, on the test stand | Not written yet |
+| [`website/`](website/) | — | The final-report web page, live at https://ninaa26.github.io/pat-pat-satellite/ |
 
 The CAD, the Studio model and the schematic live in `~/Developer/Active/ece-satellite`, whose `firmware` folder is a
 link to `satellite/` here.

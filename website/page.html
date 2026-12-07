@@ -18,13 +18,15 @@
 <header class="menubar">
   <a class="apple plain" href="#top" aria-label="Top of page"><span class="rainbow"><i></i><i></i><i></i><i></i><i></i><i></i></span><b>Pat Pat</b></a>
   <nav aria-label="Sections">
-    <a href="#intro">Intro</a>
-    <a href="#design">High level design</a>
+    <a href="#watch">Watch</a>
+    <a href="#intro">Meet</a>
+    <a href="#design">How it works</a>
     <a href="#try">Try it</a>
-    <a href="#hardware">Hardware</a>
-    <a href="#software">Software</a>
+    <a href="#hardware">Build</a>
+    <a href="#software">Code</a>
+    <a href="#ground">Ground station</a>
     <a href="#results">Results</a>
-    <a href="#conclusions">Conclusions</a>
+    <a href="#conclusions">Lessons</a>
     <a href="#appendix">Appendices</a>
   </nav>
   <span class="clock" aria-hidden="true"></span>
@@ -44,8 +46,8 @@
         <p class="lede">Pat Pat is a 120 mm cube shaped like a 1U CubeSat. It sits on a bearing, so it can only turn, and it has no motors pushing against the table. To turn, it spins a flywheel the other way. Three light sensors tell it where the lamp is, two solar wings on servos tilt to catch the most light, and an OLED face shows what it is doing: searching, turning, locked on, or dizzy from spinning too fast.</p>
         <div class="btn-row">
           <a class="btn default" href="#try">Steer it yourself ↓</a>
-          <a class="btn" href="#demo-video">Watch the demo</a>
-          <a class="btn" href="#appendix-code">Read the code</a>
+          <a class="btn" href="#watch">Watch the demo</a>
+          <a class="btn" href="#ground">See the ground station</a>
         </div>
       </div>
       <div class="oled-wrap">
@@ -64,21 +66,34 @@
   </div>
 </section>
 
+<!-- ======================================================= WATCH -->
+<section class="window" id="watch" aria-labelledby="t-watch">
+  <div class="titlebar"><span class="box close"></span><h2 class="title" id="t-watch">Watch it work</h2><span class="box zoom"></span></div>
+  <div class="labelbar"></div>
+  <div class="window-body">
+    <figure class="fig" id="demo-video">
+      <div class="video"><p>Demo video goes here.<br><span class="fill">YouTube embed</span><br><small>Replace this box with &lt;iframe src="https://www.youtube.com/embed/___"&gt;</small></p></div>
+      <figcaption>Fig. 1. The demo: we walk a lamp around the stand and Pat Pat turns to follow it, with the ground station's live charts on the laptop beside it. Then the lamp goes off and it searches.</figcaption>
+    </figure>
+    <div class="postcards">
+      <div class="postcard"><div class="fill shot">photo: Pat Pat on its stand, facing the lamp</div><span class="sticker">the real thing</span></div>
+      <div class="postcard"><a href="#hardware"><img src="sat_exploded.jpg" alt="Exploded render of Pat Pat: lid, drawers, panels and wheel pulled apart" loading="lazy"></a><span class="sticker">what's inside</span></div>
+      <div class="postcard"><a href="#ground"><img src="ground_station_dashboard.png" alt="The ground station page on a laptop: status, live numbers, charts and command buttons" loading="lazy"></a><span class="sticker">the ground station</span></div>
+    </div>
+  </div>
+</section>
+
 <!-- ======================================================= INTRO -->
 <section class="window" id="intro" aria-labelledby="t-intro">
-  <div class="titlebar"><span class="box close"></span><h2 class="title" id="t-intro">1. Introduction</h2><span class="box zoom"></span></div>
+  <div class="titlebar"><span class="box close"></span><h2 class="title" id="t-intro">Meet Pat Pat</h2><span class="box zoom"></span></div>
   <div class="labelbar"></div>
   <div class="window-body">
     <div class="cols">
       <div>
-        <p class="lede"><b>Sound bite:</b> Pat Pat is a reaction-wheel satellite on a turntable that finds a lamp, turns to face it using only an internal flywheel, steers its solar wings to the brightest angle, and wears its state on its face.</p>
+        <blockquote class="pull">Pat Pat is a reaction-wheel satellite on a turntable that finds a lamp, turns to face it using only an internal flywheel, steers its solar wings to the brightest angle, and wears its state on its face.</blockquote>
         <p>Real satellites can't push on anything. To point a camera or a solar panel, most of them spin a heavy wheel inside: the wheel goes one way and the satellite turns the other, because the total spin (angular momentum) has to stay the same. We wanted to build that trick small enough to sit on a desk, and make the hard part, a control loop, something you can see working.</p>
         <p>So the satellite got a face. Every expression is tied to a real measurement: the eyes sweep while no sensor sees the lamp, look toward the lamp while turning, smile once the error is under 1.5°, go wide when the wheel passes 1500 rpm, and turn into crosses if the motor shuts itself off. If the face looks happy, the pointing worked.</p>
         <p>The project runs on one Raspberry Pi Pico 2 W. Core 1 runs field-oriented control of a brushless gimbal motor at 5 kHz. Core 0 reads the gyro, three light sensors and two solar wings at 100 Hz, decides how fast the wheel should spin, and talks to a ground station on a laptop over Bluetooth or Wi-Fi.</p>
-        <figure class="fig" id="demo-video">
-          <div class="video"><p>Demo video goes here.<br><span class="fill">YouTube embed</span><br><small>Replace this box with &lt;iframe src="https://www.youtube.com/embed/___"&gt;</small></p></div>
-          <figcaption>Fig. 1. The demo: lamp moved around the stand, Pat Pat turns to follow, then the lamp goes off and it searches.</figcaption>
-        </figure>
       </div>
       <dl class="info">
         <dt>Course</dt><dd>ECE 4760, Cornell, Fall 2026</dd>
@@ -88,9 +103,9 @@
         <dt>Sensors</dt><dd>MPU-6050, 3× BH1750, 2× AS5600, ADS1115</dd>
         <dt>Face</dt><dd>0.96" SSD1306 OLED, LED, buzzer</dd>
         <dt>Power</dt><dd>3S 1300 mAh LiPo, 5 A fuse, 5 V buck</dd>
-        <dt>Links</dt><dd>Bluetooth LE + Wi-Fi to a Mac ground station</dd>
+        <dt>Links</dt><dd>Bluetooth LE + Wi-Fi to a <a href="#ground">laptop ground station</a></dd>
         <dt>Firmware</dt><dd>C, Pico SDK, {{CODE_LINES}} lines incl. tests</dd>
-        <dt>On this page</dt><dd><ol class="toc-mini" style="columns:1"><li><a href="#design">High level design</a></li><li><a href="#try">Interactive simulator</a></li><li><a href="#hardware">Hardware</a></li><li><a href="#software">Software</a></li><li><a href="#results">Results</a></li><li><a href="#conclusions">Conclusions</a></li><li><a href="#appendix">Appendices A–F</a></li></ol></dd>
+        <dt>On this page</dt><dd><ol class="toc-mini" style="columns:1"><li><a href="#watch">Demo video</a></li><li><a href="#design">How it works</a> (high level design)</li><li><a href="#try">Try it in your browser</a></li><li><a href="#hardware">The build</a> (hardware)</li><li><a href="#software">The code</a> (software)</li><li><a href="#ground">Ground station</a></li><li><a href="#results">Does it work?</a> (results)</li><li><a href="#conclusions">What we learned</a></li><li><a href="#appendix">Appendices A–E</a></li></ol></dd>
       </dl>
     </div>
   </div>
@@ -98,7 +113,7 @@
 
 <!-- ======================================================= HIGH LEVEL DESIGN -->
 <section class="window" id="design" aria-labelledby="t-design">
-  <div class="titlebar"><span class="box close"></span><h2 class="title" id="t-design">2. High level design</h2><span class="box zoom"></span></div>
+  <div class="titlebar"><span class="box close"></span><h2 class="title" id="t-design">How it works <small>· high level design</small></h2><span class="box zoom"></span></div>
   <div class="labelbar"></div>
   <div class="window-body">
     <nav class="partnav" aria-label="High level design">
@@ -236,7 +251,7 @@
     </table>
 
     <h2 id="ip-hld">Patents, copyrights and trademarks</h2>
-    <p>Reaction-wheel attitude control is decades old and widely published; we did not file or search patents beyond confirming that the textbook method is what we use, and nothing here is novel enough to patent. The frame imitates the <b>shape</b> of the EnduroSat 1U structure from its public datasheet, re-drawn from scratch in our own CAD script for a non-commercial class model; "EnduroSat" and "CubeSat" are used only to describe what it looks like. The eye animation is inspired by RoboEyes-style animations but the code (eyes.c) is our own. Third-party code we link against is listed in <a href="#ip">Conclusions → IP</a>.</p>
+    <p>Reaction-wheel attitude control is decades old and widely published; we did not file or search patents beyond confirming that the textbook method is what we use, and nothing here is novel enough to patent. The frame imitates the <b>shape</b> of the EnduroSat 1U structure from its public datasheet, re-drawn from scratch in our own CAD script for a non-commercial class model; "EnduroSat" and "CubeSat" are used only to describe what it looks like. The eye animation is inspired by RoboEyes-style animations but the code (eyes.c) is our own. Third-party code we link against is listed under <a href="#ip">intellectual property</a>.</p>
   </div>
 </section>
 
@@ -274,6 +289,8 @@
           <button type="button" class="btn small" id="sim-pause">Pause</button>
           <button type="button" class="btn small" id="sim-reset">Reset</button>
         </div>
+        <p class="feed-label">What the <a href="#ground">ground station</a> would receive, 5 lines a second:</p>
+        <div class="feed" id="sim-feed" aria-label="Telemetry lines from the simulated satellite" role="log"></div>
         <p class="hint">Things to try: turn the lamp off for 10 s (worried eyes). Move the sun behind it (the rear sensor wins). Seals in: the wheel has to spin far faster for the same turn.</p>
       </div>
     </div>
@@ -282,7 +299,7 @@
 
 <!-- ======================================================= HARDWARE -->
 <section class="window" id="hardware" aria-labelledby="t-hw">
-  <div class="titlebar"><span class="box close"></span><h2 class="title" id="t-hw">3a. Program/hardware design: hardware</h2><span class="box zoom"></span></div>
+  <div class="titlebar"><span class="box close"></span><h2 class="title" id="t-hw">The build <small>· hardware design</small></h2><span class="box zoom"></span></div>
   <div class="labelbar"></div>
   <div class="window-body">
     <p>Every part, screw and wire was placed in <b>Workbench Studio</b>, a browser tool for planning electronics builds in 3D (written by a team member), before anything was cut or soldered. Its net checker resolves every wire through breadboard rows and rails and compares the result with the schematic, so "could someone else build this?" has a checked answer: the wiring tables in the build guide were generated from the same model.</p>
@@ -394,7 +411,7 @@
 
 <!-- ======================================================= SOFTWARE -->
 <section class="window" id="software" aria-labelledby="t-sw">
-  <div class="titlebar"><span class="box close"></span><h2 class="title" id="t-sw">3b. Program/hardware design: software</h2><span class="box zoom"></span></div>
+  <div class="titlebar"><span class="box close"></span><h2 class="title" id="t-sw">The code <small>· program design</small></h2><span class="box zoom"></span></div>
   <div class="labelbar"></div>
   <div class="window-body">
     <table class="numbers prose"><tr><th></th><th>Core 1 · <code>motor.c</code></th><th>Core 0 · <code>main.c</code></th></tr>
@@ -435,10 +452,10 @@ if (too_fast) p->rate_integral *= 1.0f - dt / LET_GO_S;</pre>
       <tr><td>wifi</td><td>Wi-Fi up, Bluetooth advertising</td></tr>
       <tr><td>oled, led, buzzer</td><td>LOOK tests: white then checkerboard, 3 blinks, 3 beeps</td></tr>
       <tr><td>servos, wheel</td><td>only by name: they move. Each wing 0, +30, −30, 0; wheel holds 300 rpm within 25 %</td></tr></table>
-    <p>The <b>ground station</b> (<code>ground/station.py</code>, plain macOS Python) opens a page with live charts, every command as a button, a <b>Check everything</b> button that runs the tests into a table, a live copy of the OLED, and saves logs. A pretend satellite (<code>fake_sat.py</code>) speaks the same protocol so the page could be built before the hardware.</p>
+    <p>On a laptop, every one of these is a button in the <a href="#ground">ground station</a>, and <b>Check everything</b> runs the tests into a table.</p>
 
     <h3>How we tested software without hardware</h3>
-    <p><code>test/run.sh</code> compiles the motor maths, the pointing law, the wing tracker and the eyes for the laptop and runs them against models: a model satellite on a frictional bearing, a model wing under a lamp. It also draws every mood into an image (Fig. 13). These tests caught sign errors and the bearing-seal problem before any part arrived.</p>
+    <p><code>test/run.sh</code> compiles the motor maths, the pointing law, the wing tracker and the eyes for the laptop and runs them against models: a model satellite on a frictional bearing, a model wing under a lamp. It also draws every mood into an image (Fig. 9). These tests caught sign errors and the bearing-seal problem before any part arrived.</p>
 
     <h3 id="didnt-work">Things we tried that did not work</h3>
     <ul class="evolve">
@@ -459,9 +476,89 @@ if (too_fast) p->rate_integral *= 1.0f - dt / LET_GO_S;</pre>
   </div>
 </section>
 
+<!-- ======================================================= GROUND STATION -->
+<section class="window" id="ground" aria-labelledby="t-ground">
+  <div class="titlebar"><span class="box close"></span><h2 class="title" id="t-ground">Ground station</h2><span class="box zoom"></span></div>
+  <div class="labelbar"></div>
+  <div class="window-body">
+    <nav class="partnav" aria-label="Ground station parts"><a href="#gs-tour">Tour</a><a href="#gs-links">Three ways to talk</a><a href="#gs-protocol">What goes over the air</a><a href="#gs-tests">Self-tests</a><a href="#gs-logs">Logs</a><a href="#gs-run">Run it yourself</a></nav>
+    <p class="lede">Real satellites are flown from the ground. So is Pat Pat. <code>ground/station.py</code> is a small Python program for the laptop: it finds the satellite, connects, and opens a dashboard in the browser where you can watch every sensor, send any command, test every part and see exactly what is on the satellite's screen, all without a cable.</p>
+
+    <h3 id="gs-tour">A tour of the dashboard</h3>
+    <p>Hover or tap a number to see what that part of the page does. <span class="sim-tag sim">SIMULATED</span> These screenshots were taken against our pretend satellite (<a href="#gs-run">below</a>), so the numbers are made up; the page is the same one we use on the real thing.</p>
+    <div class="annot-wrap">
+      <figure class="fig annot" id="gs-annot">
+        <img src="ground_station_dashboard.png" alt="The ground station dashboard: a sidebar with link status, a copy of the OLED screen and the parts that answer; a headline saying Pat Pat is facing the light; eight live number cards; charts of the last minute; and buttons for every command" width="1600" height="1089" loading="lazy">
+        <button type="button" class="pin" style="left:8.4%;top:11.7%" data-n="1" aria-describedby="gs-n1">1</button>
+        <button type="button" class="pin" style="left:48%;top:11.5%" data-n="2" aria-describedby="gs-n2">2</button>
+        <button type="button" class="pin" style="left:57%;top:27%" data-n="3" aria-describedby="gs-n3">3</button>
+        <button type="button" class="pin" style="left:8.4%;top:35%" data-n="4" aria-describedby="gs-n4">4</button>
+        <button type="button" class="pin" style="left:45%;top:76%" data-n="5" aria-describedby="gs-n5">5</button>
+        <button type="button" class="pin" style="left:95.5%;top:57%" data-n="6" aria-describedby="gs-n6">6</button>
+        <button type="button" class="pin" style="left:8.4%;top:72%" data-n="7" aria-describedby="gs-n7">7</button>
+        <figcaption>Fig. 10. The ground station while Pat Pat faces the lamp with its wings tracking.</figcaption>
+      </figure>
+      <ol class="annot-key">
+        <li id="gs-n1" data-n="1"><b>Link.</b> Connected or not, what the satellite is doing, whether the motor is on, and the battery.</li>
+        <li id="gs-n2" data-n="2"><b>One sentence.</b> The state in plain words, like the face but for people who aren't looking at it: "Pat Pat is facing the light. It is 1.1° off, with the wheel at 23 rpm."</li>
+        <li id="gs-n3" data-n="3"><b>Live numbers.</b> Sun error, wheel speed, the true body angle from the encoder under the stand, battery, gyro, the three light sensors, wing power and wing angles, ten times a second.</li>
+        <li id="gs-n4" data-n="4"><b>The screen.</b> A pixel-for-pixel copy of the OLED, sent over the radio a few times a second. The mood menu holds one face so you can look at it.</li>
+        <li id="gs-n5" data-n="5"><b>The last minute.</b> Sun error and body angle, wheel speed against the speed asked for, light, and wing power, as charts. The same numbers go into a CSV file for the plots in <a href="#results">Results</a>.</li>
+        <li id="gs-n6" data-n="6"><b>Tell it what to do.</b> Face the light, stop, spin the wheel to a speed, wings on or limp, set each wing's angle, beep, calibrate the gyro, clear a fault.</li>
+        <li id="gs-n7" data-n="7"><b>Parts answering.</b> One dot per chip, green while it talks. A loose jumper on the breadboard shows up here before it shows up as a weird number.</li>
+      </ol>
+    </div>
+
+    <h3 id="gs-links">Three ways to talk</h3>
+    <p>The same text commands work over every link, so anything we can type at the USB serial port we can also send over the air. The station picks whichever you ask for:</p>
+    <div class="blocks gs-blocks">
+      <div class="col"><div class="colhead">Laptop</div>
+        <div class="node"><b>Browser dashboard</b><small>127.0.0.1:8765</small></div>
+        <div class="node core"><b>station.py</b><small>plain Python 3; logs every line</small></div>
+      </div>
+      <div class="col"><div class="colhead">Link</div>
+        <div class="node"><b>Wi-Fi</b><small>joins the satellite's own network PatPat-Sat · TCP 4242 · finds it by a UDP beacon on 4243</small></div>
+        <div class="node"><b>Bluetooth LE</b><small>--ble · Nordic UART service "PatPat" · the laptop keeps its normal Wi-Fi</small></div>
+        <div class="node"><b>USB cable</b><small>--usb · the same lines as the serial monitor</small></div>
+      </div>
+      <div class="col"><div class="colhead">Satellite</div>
+        <div class="node"><b>link.c / ble.c</b><small>CYW43 radio, polled on core 0</small></div>
+        <div class="node core"><b>Command parser</b><small>one parser for USB, TCP and BLE</small></div>
+      </div>
+    </div>
+    <p>Why make its own network? Campus Wi-Fi won't let a Pico join, so the satellite is the access point (192.168.4.1, with a tiny DHCP server). Bluetooth is there for when the laptop needs to stay on the internet; it is slower, so telemetry drops to 5 Hz.</p>
+
+    <h3 id="gs-protocol">What goes over the air</h3>
+    <p>Lines of text, both ways. Readable in a terminal, easy to log, and the same as the serial port. The station asks for telemetry with <code>tele on 10</code> and the screen with <code>screen on 6</code>, and the satellite answers with three kinds of line:</p>
+    <div class="wire">
+      <div><span class="tag">telemetry</span><code>TEL {"t":48210,"mode":"point","point":"locked","sun":-1.1,"gyro":0.003,"wheel":23,"cmd":22,"lux":[465,466,79],"wing_uw":[402,387],"wing_deg":[0,0],"vbat":7.62,"body":-1.1,"mood":"happy",…}</code></div>
+      <div><span class="tag">self-test</span><code>TEST imu.gyro PASS held still: drift 0.04 deg/s, noise 0.031 deg/s</code></div>
+      <div><span class="tag">screen</span><code>EYES AAAAAAAA…</code><small>the OLED's 1024 bytes in base64: 8 rows of 128 columns, one bit per pixel</small></div>
+      <div><span class="tag">beacon</span><code>PATPAT 192.168.4.1 4242 free</code><small>UDP, once a second, so the laptop finds it without typing an address</small></div>
+    </div>
+    <p>Want to see these lines live? The <a href="#try">simulator</a> prints the telemetry its satellite would send, under the face.</p>
+
+    <h3 id="gs-tests">Self-tests from the laptop</h3>
+    <figure class="fig"><a class="zoom" href="ground_station_selftest.png"><img src="ground_station_selftest.png" alt="The Check each part panel: a Check everything button, one button per part, a summary of 21 passed, 0 failed, 3 to look at, and a table of results; beside it the console with the commands sent" width="1400" height="688" loading="lazy"></a><figcaption>Fig. 11. <b>Check everything</b> runs every test that doesn't move anything and fills the table. The console shows each command the buttons sent. <span class="sim-tag sim">SIMULATED</span> pretend satellite.</figcaption></figure>
+    <p>Each result is one of four words. <b>Pass</b>: works. <b>Check</b>: works, but look at the number. <b>Fail</b>: broken. <b>Look</b>: the satellite can't tell (the screen, the LED, the buzzer), so a person watches or listens. Tests that move something, the wings and the wheel, have their own buttons and ask first. Every run is saved as a Markdown table.</p>
+
+    <h3 id="gs-logs">Logs</h3>
+    <table class="numbers prose"><tr><th>File in <code>ground/logs/</code></th><th>What's in it</th></tr>
+      <tr><td><code>session-*.log</code></td><td>Every line sent and received, with times</td></tr>
+      <tr><td><code>telemetry-*.csv</code></td><td>One row per telemetry line: what the <a href="#results">results plots</a> are made from</td></tr>
+      <tr><td><code>tests-*.md</code></td><td>One table per self-test run</td></tr></table>
+
+    <h3 id="gs-run">Run it yourself, no satellite needed</h3>
+    <p><code>fake_sat.py</code> pretends to be Pat Pat over Wi-Fi with made-up numbers, and draws its screen with the firmware's own <code>eyes.c</code>. We built the dashboard against it before the hardware worked, and it's how the screenshots above were taken. From the repository, after <code>satellite/test/run.sh</code> has built the eyes once:</p>
+    <pre class="cmd">python3 ground/fake_sat.py
+python3 ground/station.py --host 127.0.0.1</pre>
+    <p>On the real satellite: join <b>PatPat-Sat</b> and run <code>python3 ground/station.py</code>, or add <code>--ble</code> for Bluetooth, <code>--usb</code> for the cable, <code>--cli</code> for a plain terminal. It needs nothing but Python 3 (and <code>bleak</code> for Bluetooth). The source is in <a href="#appendix-code">Appendix B</a>.</p>
+  </div>
+</section>
+
 <!-- ======================================================= RESULTS -->
 <section class="window" id="results" aria-labelledby="t-res">
-  <div class="titlebar"><span class="box close"></span><h2 class="title" id="t-res">4. Results</h2><span class="box zoom"></span></div>
+  <div class="titlebar"><span class="box close"></span><h2 class="title" id="t-res">Does it work? <small>· results</small></h2><span class="box zoom"></span></div>
   <div class="labelbar"></div>
   <div class="window-body">
     <p>Each row below is a test with a pass mark set <b>before</b> measuring. "Expected" comes from the simulation or the datasheet; "measured" gets filled from the bench. The body AS5600 on the stand gives the true angle, so pointing accuracy is measured, not eyeballed.</p>
@@ -506,7 +603,7 @@ if (too_fast) p->rate_integral *= 1.0f - dt / LET_GO_S;</pre>
 
 <!-- ======================================================= CONCLUSIONS -->
 <section class="window" id="conclusions" aria-labelledby="t-con">
-  <div class="titlebar"><span class="box close"></span><h2 class="title" id="t-con">5. Conclusions</h2><span class="box zoom"></span></div>
+  <div class="titlebar"><span class="box close"></span><h2 class="title" id="t-con">What we learned <small>· conclusions</small></h2><span class="box zoom"></span></div>
   <div class="labelbar"></div>
   <div class="window-body">
     <h3>Did it meet expectations?</h3>
@@ -534,6 +631,13 @@ if (too_fast) p->rate_integral *= 1.0f - dt / LET_GO_S;</pre>
       <li><b>Reverse engineering, NDAs, samples:</b> none.</li>
       <li><b>Patent opportunities:</b> none we see; reaction-wheel pointing is well-known art. The adaptive stiction push and friction-based wheel unloading are tidy for a bearing-mounted demo but not novel.</li>
     </ul>
+    <h3 id="thanks">Thank you</h3>
+    <p>To Hunter Adams and the ECE 4760 TAs for the course, the demo code we learned from and a lot of lab hours; to the maker club for the solar cells; and to the lab that lent us the IMU and the 5 V converter. <span class="fill">anyone else</span></p>
+    <div class="team">
+      <div class="member"><div class="fill shot">photo</div><b class="fill">name</b><small class="fill">netid · one line about you</small></div>
+      <div class="member"><div class="fill shot">photo</div><b class="fill">name</b><small class="fill">netid · one line about you</small></div>
+      <div class="member"><div class="fill shot">photo</div><b class="fill">name</b><small class="fill">netid · one line about you</small></div>
+    </div>
   </div>
 </section>
 
@@ -561,13 +665,53 @@ if (too_fast) p->rate_integral *= 1.0f - dt / LET_GO_S;</pre>
     </div>
 
     <h2 id="appendix-sch">Appendix C: Schematics</h2>
-    <figure class="fig"><a class="zoom" href="schematic_top_drawer.png"><img src="schematic_top_drawer.png" alt="KiCad schematic of the satellite's electronics: Pico 2 W, motor driver, sensors, wings, power" loading="lazy"></a><figcaption>Fig. 10. Full schematic (KiCad), the same nets as the breadboards in Fig. 7. Click to zoom.</figcaption></figure>
+    <figure class="fig"><a class="zoom" href="schematic_top_drawer.png"><img src="schematic_top_drawer.png" alt="KiCad schematic of the satellite's electronics: Pico 2 W, motor driver, sensors, wings, power" loading="lazy"></a><figcaption>Fig. 12. Full schematic (KiCad), the same nets as the breadboards in Fig. 7. Click to zoom.</figcaption></figure>
+
+    <h2 id="appendix-tasks">Appendix D: Who did what</h2>
+    <table class="numbers prose"><tr><th>Member</th><th>Tasks</th></tr>
+      <tr><td><span class="fill">name</span></td><td><span class="fill">e.g. frame design and printing, wiring model, firmware bring-up</span></td></tr>
+      <tr><td><span class="fill">name</span></td><td><span class="fill">___</span></td></tr>
+      <tr><td><span class="fill">name</span></td><td><span class="fill">___</span></td></tr>
+      <tr><td>Everyone</td><td>Proposal, testing, demo, this web page</td></tr></table>
+
+    <h2 id="appendix-ref">Appendix E: References</h2>
+    <div class="two">
+      <div>
+        <h3>Data sheets</h3>
+        <ul>
+          <li>Raspberry Pi, RP2350 datasheet; Pico 2 W datasheet</li>
+          <li>InvenSense, MPU-6000/MPU-6050 product specification and register map</li>
+          <li>ROHM, BH1750FVI ambient light sensor</li>
+          <li>ams OSRAM, AS5600 magnetic rotary position sensor</li>
+          <li>Texas Instruments, ADS1115 16-bit ADC</li>
+          <li>Solomon Systech, SSD1306 OLED controller</li>
+          <li>Texas Instruments, DRV8313 (on the SimpleFOC Mini)</li>
+          <li>Panasonic (Sanyo), Amorton AM-5412 solar cell</li>
+          <li>TowerPro, MG90S servo</li>
+        </ul>
+        <h3>Vendor sites</h3>
+        <ul><li>SimpleFOC Mini v1.1 documentation (docs.simplefoc.com)</li><li>EnduroSat 1U CubeSat structure datasheet</li><li><span class="fill">where the parts were bought</span></li></ul>
+      </div>
+      <div>
+        <h3>Code and designs from others</h3>
+        <ul><li>Raspberry Pi Pico SDK and pico-examples</li><li>lwIP, BTstack (via the Pico SDK)</li><li>bleak, the Python Bluetooth LE library the ground station uses for <code>--ble</code></li><li>V. Hunter Adams, ECE 4760 course demos and handouts (vanhunteradams.com)</li></ul>
+        <h3>Background</h3>
+        <ul>
+          <li>Cal Poly, CubeSat Design Specification</li>
+          <li>F. L. Markley and J. L. Crassidis, <i>Fundamentals of Spacecraft Attitude Determination and Control</i>, Springer, 2014 (reaction wheels, momentum unloading)</li>
+          <li>SimpleFOC documentation: FOC theory, voltage-mode torque control</li>
+          <li>Perturb-and-observe maximum power point tracking (the idea behind the wing hill-climb)</li>
+          <li>ECE 4760 final project handout, Fall 2026</li>
+          <li>Nordic Semiconductor, Nordic UART Service (the Bluetooth link the ground station uses)</li>
+        </ul>
+      </div>
+    </div>
   </div>
 </section>
 
 </main>
 <footer class="statusbar">
-  <span>Pat Pat Satellite · ECE 4760 · Fall 2026</span>
+  <span>Pat Pat Satellite · ECE 4760 · Cornell University · Fall 2026</span>
   <a href="#top">Back to top</a>
 </footer>
 {{CODE_BLOBS}}

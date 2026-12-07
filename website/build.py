@@ -33,7 +33,8 @@ FILES = [
     ("satellite/src/link.c", "Wi-Fi access point, TCP, beacon"),
     ("satellite/src/ble.c", "Bluetooth LE UART"),
     ("satellite/test/test_logic.c", "laptop tests on a model satellite"),
-    ("ground/station.py", "ground station (Mac)"),
+    ("ground/station.py", "ground station: links, logs, dashboard server"),
+    ("ground/fake_sat.py", "pretend satellite for trying the station"),
 ]
 
 

@@ -100,11 +100,11 @@
         <dt>Team</dt><dd><span class="fill">name (netid)</span><br><span class="fill">name (netid)</span><br><span class="fill">name (netid)</span></dd>
         <dt>Brain</dt><dd>Raspberry Pi Pico 2 W (RP2350, 2 cores)</dd>
         <dt>Actuators</dt><dd>2204 260 KV gimbal motor + SimpleFOC Mini; 2× MG90S servos</dd>
-        <dt>Sensors</dt><dd>MPU-6050, 3× BH1750, 2× AS5600, ADS1115</dd>
+        <dt>Sensors</dt><dd>MPU-6050, 3× BH1750, 2× AS5600; the Pico's own ADC for the wings and battery</dd>
         <dt>Face</dt><dd>0.96" SSD1306 OLED, LED, buzzer</dd>
         <dt>Power</dt><dd>2S 2200 mAh LiPo, 5 A fuse, 5 V buck</dd>
         <dt>Links</dt><dd>Bluetooth LE + Wi-Fi to a <a href="#ground">laptop ground station</a></dd>
-        <dt>Firmware</dt><dd>C, Pico SDK, 3,848 lines incl. tests</dd>
+        <dt>Firmware</dt><dd>C, Pico SDK, 4,124 lines incl. tests</dd>
         <dt>On this page</dt><dd><ol class="toc-mini" style="columns:1"><li><a href="#watch">Demo video</a></li><li><a href="#design">How it works</a> (high level design)</li><li><a href="#try">Try it in your browser</a></li><li><a href="#hardware">The build</a> (hardware)</li><li><a href="#software">The code</a> (software)</li><li><a href="#ground">Ground station</a></li><li><a href="#results">Does it work?</a> (results)</li><li><a href="#conclusions">What we learned</a></li><li><a href="#appendix">Appendices A–E</a></li></ol></dd>
       </dl>
     </div>
@@ -180,7 +180,7 @@
     <p>The gimbal motor has 7 pole pairs. The AS5600 gives the rotor angle; the firmware turns it into an electrical angle and drives the three phases so the magnetic field sits 90 electrical degrees ahead of the rotor, which gives the most torque per volt. The SimpleFOC Mini has no current sensing, so the current limit is a voltage limit: <i>V</i><sub>max</sub> = <i>I</i><sub>max</sub> · <i>R</i><sub>phase</sub> + <i>k</i><sub>e</sub> ω. With <i>R</i> assumed 5 Ω (to be measured) and 2 A max.</p>
 
     <h3>5. Solar wings: hill climbing on power</h3>
-    <p>Each wing is two Sanyo AM-5412 amorphous-silicon cells in series across a 47 Ω load. The ADS1115 reads the voltage, and power is <i>P</i> = <i>V</i>² / 47 Ω. At start-up each wing sweeps its whole ±85° range in 15° steps, goes to the brightest spot, then hill-climbs: better keeps going (and steps 1.5× bigger), clearly worse (over 1 %) turns back with half the step. It ends up rocking a degree or two round the peak, which costs a fraction of a percent of the power.</p>
+    <p>Each wing is two Sanyo AM-5412 amorphous-silicon cells in series across a 47 Ω load. The Pico's own ADC reads the voltage through a 10 k guard (the mean of 32 samples each step), and power is <i>P</i> = <i>V</i>² / 47 Ω. At start-up each wing sweeps its whole ±85° range in 15° steps, goes to the brightest spot, then hill-climbs: better keeps going (and steps 1.5× bigger), clearly worse (over 1 %) turns back with half the step. It ends up rocking a degree or two round the peak, which costs a fraction of a percent of the power.</p>
     <div class="widget" aria-label="Wing tracking demo">
       <div class="titlebar"><span class="box close"></span><p class="title">Wing tracker (wings.c, on a model wing)</p><span class="box zoom"></span></div>
       <div class="widget-body split">
@@ -209,7 +209,7 @@
         <div class="node" id="b-imu" data-links="b-core0">Gyro<small>MPU-6050 · I2C0 0x68</small></div>
         <div class="node" id="b-enc" data-links="b-core1 b-foc">Wheel encoder<small>AS5600 · I2C1 0x36</small></div>
         <div class="node" id="b-enc2" data-links="b-core0">Body encoder (stand)<small>AS5600 · I2C0 0x36</small></div>
-        <div class="node" id="b-adc" data-links="b-core0 b-wings">ADC: wings + battery<small>ADS1115 · I2C0 0x48 · A0 A1 A3</small></div>
+        <div class="node" id="b-adc" data-links="b-core0 b-wings">ADC: wings + battery<small>Pico ADC · GP26 battery · GP27 / GP28 wings</small></div>
       </div>
       <div class="col">
         <div class="colhead">Pico 2 W (RP2350)</div>
@@ -337,7 +337,7 @@
     </section>
 
     <section class="panel" id="hw-drawer"><h2>Top drawer: two half breadboards</h2>
-      <p>The whole circuit except power lives on two 400-point half breadboards joined side by side: <b>bb1</b> carries the Pico 2 W, the status LED, buzzer and reset button; <b>bb2</b> carries the 5 V rail, the battery divider and the wing load and guard resistors, and two I²C buses on its rails. The SimpleFOC Mini, ADS1115 and MPU-6050 plug in on dupont leads, and every sensor out in the frame comes in on a lead to its rail. 18 jumpers on the boards and 65 leads in. Battery and motor phases never touch the breadboards.</p>
+      <p>The whole circuit except power lives on two 400-point half breadboards joined side by side: <b>bb1</b> carries the Pico 2 W, the status LED, buzzer and reset button; <b>bb2</b> carries the 5 V rail, the battery divider and the wing load and guard resistors, and two I²C buses on its rails; three jumpers take the divider and the wing guards to the Pico's ADC pins. The SimpleFOC Mini and MPU-6050 plug in on dupont leads, and every sensor out in the frame comes in on a lead to its rail. 21 jumpers on the boards and 57 leads in. Battery and motor phases never touch the breadboards.</p>
       <figure class="fig"><a class="zoom" href="studio_breadboard_build.jpg"><img src="studio_breadboard_build.jpg" alt="Studio 3D view of the breadboard build: two white breadboards with the Pico and colourful jumper wires, sensor modules, servos, solar wings and the power parts" loading="lazy"></a><figcaption>Fig. 6. The breadboard build in Studio: 38 parts, 99 wires, all net checks passing.</figcaption></figure>
       <figure class="fig"><a class="zoom" href="breadboards_top_drawer.png"><img src="breadboards_top_drawer.png" alt="Hole-by-hole map of the two breadboards: numbered jumpers and lead positions" loading="lazy"></a><figcaption>Fig. 7. Hole-by-hole map from the build guide (numbered lines are jumpers, numbered dots are leads). Generated from the same model the net checker reads.</figcaption></figure>
       <table class="numbers"><tr><th>Rail</th><th>bb1</th><th>bb2</th></tr>
@@ -349,7 +349,7 @@
 
     <section class="panel" id="hw-power"><h2>Power</h2>
       <div class="flow"><span>2S LiPo 2200 mAh</span><i>→</i><span>XT60</span><i>→</i><span>5 A ATO fuse</span><i>→</i><span>MTS-101 switch</span><i>→</i><span>SimpleFOC VIN</span><i>+</i><span>5 V buck</span><i>→</i><span>1N5817 → Pico VSYS</span><i>+</i><span>servos (470 µF)</span></div>
-      <p>The power drawer holds the LiPo centred over the spin axis (so the mass stays balanced as it turns), the buck converter in a seat beside it, and the fuse, XT60 and bulk capacitor along the front. The Schottky diode lets the Pico take USB and the buck at the same time without back-feeding. A 100 k / 22 k divider brings the pack voltage into the ADS1115; the firmware cuts the motor under 3.3 V per cell. It runs on the 2S 2200 mAh pack (<code>BATTERY_CELLS 2</code>); a 3S pack works too after changing that to 3.</p>
+      <p>The power drawer holds the LiPo centred over the spin axis (so the mass stays balanced as it turns), the buck converter in a seat beside it, and the fuse, XT60 and bulk capacitor along the front. The Schottky diode lets the Pico take USB and the buck at the same time without back-feeding. A 100 k / 22 k divider brings the pack voltage into the Pico's ADC (GP26); the firmware cuts the motor under 3.3 V per cell. It runs on the 2S 2200 mAh pack (<code>BATTERY_CELLS 2</code>); a 3S pack works too after changing that to 3.</p>
     </section>
 
     <section class="panel" id="hw-wings"><h2>Solar wings &amp; face</h2>
@@ -371,7 +371,7 @@
 
     <section class="panel" id="hw-pins"><h2>Pin map</h2>
       <table class="numbers"><tr><th>Pico pin</th><th>GPIO</th><th>To</th></tr>
-        <tr><td>1, 2</td><td>GP0, GP1</td><td>I2C0 SDA/SCL: MPU-6050, ADS1115, rear BH1750, OLED, body AS5600</td></tr>
+        <tr><td>1, 2</td><td>GP0, GP1</td><td>I2C0 SDA/SCL: MPU-6050, rear BH1750, OLED, body AS5600</td></tr>
         <tr><td>4–7, 9</td><td>GP2–GP6</td><td>SimpleFOC IN1, IN2, IN3, EN, nFT</td></tr>
         <tr><td>11</td><td>GP8</td><td>Status LED (330 Ω)</td></tr>
         <tr><td>14, 15</td><td>GP10, GP11</td><td>I2C1 SDA/SCL: wheel AS5600, front BH1750s</td></tr>
@@ -379,9 +379,10 @@
         <tr><td>19</td><td>GP14</td><td>Buzzer</td></tr>
         <tr><td>20</td><td>GP15</td><td>MPU-6050 INT (wired, not used: the gyro is polled)</td></tr>
         <tr><td>30</td><td>RUN</td><td>Reset button</td></tr>
+        <tr><td>31, 32, 34</td><td>GP26–GP28</td><td>ADC: battery, right wing, left wing</td></tr>
         <tr><td>36 / 39</td><td>3V3 / VSYS</td><td>3.3 V to every sensor / 5 V in through the Schottky</td></tr>
       </table>
-      <p>ADS1115: A0 battery (100 k over 22 k), A1 right wing, A3 left wing (each across 47 Ω, through 10 k).</p>
+      <p>ADC: GP26 battery (100 k over 22 k), GP27 right wing, GP28 left wing (each across 47 Ω, through 10 k).</p>
     </section>
 
     <section class="panel" id="hw-bom"><h2>Parts list</h2>
@@ -392,7 +393,6 @@
         <tr><td>AS5600 magnetic encoder</td><td>2</td><td>wheel angle, body angle</td><td><span class="fill">$</span></td></tr>
         <tr><td>MPU-6050 (GY-521)</td><td>1</td><td>gyro</td><td>$0 <small>(borrowed from a lab)</small></td></tr>
         <tr><td>BH1750 (GY-302)</td><td>3</td><td>sun sensors</td><td>$7.49 <small>(one HiLetgo 3-pack)</small></td></tr>
-        <tr><td>ADS1115</td><td>1</td><td>wing power, battery</td><td>$3.96 <small>(HiLetgo 3-pack, $11.89)</small></td></tr>
         <tr><td>SSD1306 0.96" OLED</td><td>1</td><td>face</td><td><span class="fill">$</span></td></tr>
         <tr><td>MG90S micro servo</td><td>2</td><td>wing tilt</td><td><span class="fill">$</span></td></tr>
         <tr><td>Sanyo AM-5412 cell</td><td>4</td><td>solar wings</td><td>$0 <small>(from the maker club)</small></td></tr>
@@ -416,7 +416,7 @@
   <div class="window-body">
     <table class="numbers prose"><tr><th></th><th>Core 1 · <code>motor.c</code></th><th>Core 0 · <code>main.c</code></th></tr>
       <tr><td>Rate</td><td>5 kHz FOC (25 kHz PWM), 1 kHz wheel-speed PI</td><td>100 Hz</td></tr>
-      <tr><td>Bus</td><td>I2C1: wheel AS5600, front sun sensors</td><td>I2C0: gyro, rear sun, ADS1115, OLED, body AS5600; servo PWM; radio</td></tr>
+      <tr><td>Bus</td><td>I2C1: wheel AS5600, front sun sensors</td><td>I2C0: gyro, rear sun, OLED, body AS5600; ADC: wings, battery; servo PWM; radio</td></tr>
       <tr><td>Job</td><td>Hold the wheel at the speed asked for; shut off on any fault</td><td>Decide what speed to ask for; wings; moods; commands; telemetry</td></tr></table>
 
     <h3>The tricky parts</h3>
@@ -443,7 +443,7 @@ if (too_fast) p->rate_integral *= 1.0f - dt / LET_GO_S;</pre>
     <h3>Commands and self-tests</h3>
     <p>Everything is driven by short text commands, the same over USB, Wi-Fi and Bluetooth: <code>status</code>, <code>point</code>, <code>wheel 300</code>, <code>stop</code>, <code>wings on</code>, <code>wing r 30</code>, <code>log on</code> (10 Hz CSV), <code>set kp_angle 2</code>, <code>mood happy</code>, <code>screen on</code> (streams the OLED to the ground station). <code>test all</code> checks every part that can be checked without moving and prints one line each: <code>TEST &lt;name&gt; PASS|FAIL|WARN|LOOK</code>.</p>
     <table class="numbers prose"><tr><th>Test</th><th>Checks</th></tr>
-      <tr><td>i2c</td><td>who answers on I2C0: 0x68, 0x48, 0x23, 0x3C, 0x36</td></tr>
+      <tr><td>i2c</td><td>who answers on I2C0: 0x68, 0x23, 0x3C, 0x36</td></tr>
       <tr><td>imu</td><td>WHO_AM_I, the INT wire, gyro drift and noise over 100 still samples</td></tr>
       <tr><td>adc</td><td>battery and both wings (over 3 V on a wing is flagged)</td></tr>
       <tr><td>light</td><td>all three BH1750s read and are in range</td></tr>
@@ -659,21 +659,21 @@ python3 ground/station.py --host 127.0.0.1</pre>
     <p>The complete, commented source as submitted. Pick a file. The repository also has the build scripts (<code>build.sh</code>, <code>CMakeLists.txt</code>) and the ground station's web page.</p>
     <div class="codeview">
       <ul class="files">
-<li><button type="button" data-src="src_config_h" data-name="satellite/src/config.h" aria-pressed="false">config.h<small>every pin, address, gain and limit · 120 lines</small></button></li>
-<li><button type="button" data-src="src_main_c" data-name="satellite/src/main.c" aria-pressed="false">main.c<small>core 0: 100 Hz loop, commands, moods · 479 lines</small></button></li>
+<li><button type="button" data-src="src_config_h" data-name="satellite/src/config.h" aria-pressed="false">config.h<small>every pin, address, gain and limit · 131 lines</small></button></li>
+<li><button type="button" data-src="src_main_c" data-name="satellite/src/main.c" aria-pressed="false">main.c<small>core 0: 100 Hz loop, commands, moods · 522 lines</small></button></li>
 <li><button type="button" data-src="src_pointing_c" data-name="satellite/src/pointing.c" aria-pressed="false">pointing.c<small>sun estimate and steering law · 127 lines</small></button></li>
 <li><button type="button" data-src="src_motor_c" data-name="satellite/src/motor.c" aria-pressed="false">motor.c<small>core 1: 5 kHz FOC, 1 kHz wheel speed · 389 lines</small></button></li>
 <li><button type="button" data-src="src_foc_math_c" data-name="satellite/src/foc_math.c" aria-pressed="false">foc_math.c<small>Clarke/Park maths, voltage limit · 81 lines</small></button></li>
 <li><button type="button" data-src="src_wings_c" data-name="satellite/src/wings.c" aria-pressed="false">wings.c<small>solar wing hill-climb · 117 lines</small></button></li>
 <li><button type="button" data-src="src_servos_c" data-name="satellite/src/servos.c" aria-pressed="false">servos.c<small>50 Hz servo PWM · 32 lines</small></button></li>
-<li><button type="button" data-src="src_sensors_c" data-name="satellite/src/sensors.c" aria-pressed="false">sensors.c<small>I2C drivers: MPU, BH1750, ADS, AS5600, OLED · 289 lines</small></button></li>
+<li><button type="button" data-src="src_sensors_c" data-name="satellite/src/sensors.c" aria-pressed="false">sensors.c<small>I2C drivers: MPU, BH1750, ADS, AS5600, OLED · 440 lines</small></button></li>
 <li><button type="button" data-src="src_eyes_c" data-name="satellite/src/eyes.c" aria-pressed="false">eyes.c<small>the OLED face · 240 lines</small></button></li>
-<li><button type="button" data-src="src_selftest_c" data-name="satellite/src/selftest.c" aria-pressed="false">selftest.c<small>test all: one line per part · 362 lines</small></button></li>
+<li><button type="button" data-src="src_selftest_c" data-name="satellite/src/selftest.c" aria-pressed="false">selftest.c<small>test all: one line per part · 387 lines</small></button></li>
 <li><button type="button" data-src="src_link_c" data-name="satellite/src/link.c" aria-pressed="false">link.c<small>Wi-Fi access point, TCP, beacon · 279 lines</small></button></li>
 <li><button type="button" data-src="src_ble_c" data-name="satellite/src/ble.c" aria-pressed="false">ble.c<small>Bluetooth LE UART · 206 lines</small></button></li>
 <li><button type="button" data-src="src_test_logic_c" data-name="satellite/test/test_logic.c" aria-pressed="false">test_logic.c<small>laptop tests on a model satellite · 396 lines</small></button></li>
-<li><button type="button" data-src="src_station_py" data-name="ground/station.py" aria-pressed="false">station.py<small>ground station: links, logs, dashboard server · 474 lines</small></button></li>
-<li><button type="button" data-src="src_fake_sat_py" data-name="ground/fake_sat.py" aria-pressed="false">fake_sat.py<small>pretend satellite for trying the station · 272 lines</small></button></li>
+<li><button type="button" data-src="src_station_py" data-name="ground/station.py" aria-pressed="false">station.py<small>ground station: links, logs, dashboard server · 500 lines</small></button></li>
+<li><button type="button" data-src="src_fake_sat_py" data-name="ground/fake_sat.py" aria-pressed="false">fake_sat.py<small>pretend satellite for trying the station · 292 lines</small></button></li>
       </ul>
       <div class="src"><div class="src-head"><span></span><span class="lines"></span></div><pre></pre></div>
     </div>
@@ -697,7 +697,6 @@ python3 ground/station.py --host 127.0.0.1</pre>
           <li>InvenSense, MPU-6000/MPU-6050 product specification and register map</li>
           <li>ROHM, BH1750FVI ambient light sensor</li>
           <li>ams OSRAM, AS5600 magnetic rotary position sensor</li>
-          <li>Texas Instruments, ADS1115 16-bit ADC</li>
           <li>Solomon Systech, SSD1306 OLED controller</li>
           <li>Texas Instruments, DRV8313 (on the SimpleFOC Mini)</li>
           <li>Panasonic (Sanyo), Amorton AM-5412 solar cell</li>
@@ -736,9 +735,13 @@ python3 ground/station.py --host 127.0.0.1</pre>
 #pragma once
 
 // --- Pico 2 W pins, matching the top-drawer perfboard (ece-satellite/boards/top-drawer) ----------
-// I2C0 (core 0): MPU-6050, ADS1115, rear BH1750, OLED, bottom AS5600 (body angle on the stand)
+// I2C0 (core 0): MPU-6050, rear BH1750, OLED, bottom compass (GY-271: body angle on the stand)
 #define PIN_SDA0 0
 #define PIN_SCL0 1
+// Pico ADC: battery divider, and each wing's load through its 10k guard
+#define PIN_ADC_BATTERY 26
+#define PIN_ADC_WING_RIGHT 27
+#define PIN_ADC_WING_LEFT 28
 // I2C1 (core 1): wheel AS5600 under the motor, the two front BH1750s
 #define PIN_SDA1 10
 #define PIN_SCL1 11
@@ -773,11 +776,14 @@ python3 ground/station.py --host 127.0.0.1</pre>
 
 // --- I2C addresses ---------------------------------------------------------------------------------
 #define ADDR_MPU 0x68
-#define ADDR_ADS 0x48
 #define ADDR_BH_REAR 0x23
 #define ADDR_OLED 0x3C
 #define ADDR_AS5600 0x36      // wheel encoder, on I2C1
-#define ADDR_AS5600_BODY 0x36 // bottom encoder, on I2C0: same chip and address, so it needs the other bus
+// Bottom compass, a GY-271 on I2C0 in place of the lost bottom AS5600 (2026-12-07). GY-271 boards carry one of
+// three chips; the firmware uses whichever answers.
+#define ADDR_QMC5883L 0x0D
+#define ADDR_HMC5883L 0x1E
+#define ADDR_QMC5883P 0x2C
 #define ADDR_BH_FRONT_RIGHT 0x23 // on I2C1
 #define ADDR_BH_FRONT_LEFT 0x5C  // on I2C1
 
@@ -785,6 +791,10 @@ python3 ground/station.py --host 127.0.0.1</pre>
 #define SUN_SIGN 1.0f   // +1 if a torch on the sensor called left reads a positive sun error
 #define GYRO_SIGN 1.0f  // +1 if turning the satellite anticlockwise from above reads positive
 #define WHEEL_SIGN 1.0f // +1 if `wheel 300` spins the wheel anticlockwise from above
+
+// Bottom compass calibration. `calbody` measures it and prints a "BODYCAL ..." line; the ground station keeps that
+// and sends it back each time it connects. To keep it with no station, paste the numbers after "BODYCAL v1" here:
+// #define BODY_CAL_SAVED ax, ay, cx, cy, w00, w01, w11, sign, zero
 
 // --- Motor -----------------------------------------------------------------------------------------
 #define POLE_PAIRS 7       // ASSUMED: 2204 with 14 poles. The startup alignment checks it
@@ -831,8 +841,8 @@ python3 ground/station.py --host 127.0.0.1</pre>
 
 // --- Solar wings ------------------------------------------------------------------------------------
 // Each wing's two cells are in series (inner + to outer -) across a 47 ohm load, so the dimmer cell sets the current
-// (about 2 V at most in full sun, under the ADS1115's 3.6 V limit). The ADS1115 reads the load's voltage through a 10k guard:
-// right wing on A1, left wing on A3 (A0 is the battery). Power is V squared over the load.
+// (about 2 V at most in full sun, under the Pico ADC's 3.3 V full scale). The Pico reads the load's voltage through a 10k guard:
+// right wing on GP27, left wing on GP28 (GP26 is the battery). Power is V squared over the load.
 #define WING_LOAD_OHMS 47.0f
 #define SERVO_HZ 50
 #define SERVO_CENTER_US 1500.0f   // ASSUMED: wing flat, as in the CAD. Check with `wing r 0`
@@ -973,8 +983,15 @@ static void print_status(void) {
            sensors.gyro * GYRO_SIGN, motor.speed * RAD_TO_RPM, motor.target * RAD_TO_RPM);
     printf("light left %.0f right %.0f rear %.0f lux\n", motor.lux_left, motor.lux_right, sensors.lux_rear);
     printf("battery %.2f V\n", battery_volts());
-    printf("body angle %.1f deg on the stand, bottom encoder %s\n", sensors.body_angle * RAD_TO_DEG,
-           !sensors.body_ok ? "not answering" : sensors.body_magnet ? "sees the magnet" : "answers, no magnet");
+    char body[24] = "not calibrated (calbody)";
+    if (sensors.body_cal) snprintf(body, sizeof body, "%.1f deg", sensors.body_angle * RAD_TO_DEG);
+    if (!sensors.body_ok)
+        printf("body angle: bottom compass (GY-271, J18/J19) not answering\n");
+    else
+        printf("body angle %s on the stand; bottom compass %s at 0x%02X sees %.2f gauss%s%s\n", body,
+               sensors.body_chip, sensors.body_addr, sensors.body_gauss,
+               sensors.body_saturated ? ", MAXED OUT (magnet too close)" : "",
+               sensors_body_cal_running() ? ", calibrating: keep turning" : "");
     printf("wing right %.2f mV (%.0f uW) at %.0f deg, %s, range %.3f V%s\n", sensors.wing_right_mv,
            sensors.wing_right_uw, wing_right.angle_deg, servos_live[0] ? wing_names[wing_right.state] : "limp",
            sensors.wing_right_range, sensors.wing_right_clipped ? ", CLIPPED" : "");
@@ -1069,6 +1086,41 @@ static void run_command(char *line) {
             sensors_calibrate_gyro();
             printf("gyro bias %.4f rad/s\n", sensors.gyro_bias);
         }
+    } else if (!strcmp(word, "calbody")) {
+        if (arg && !strcmp(arg, "zero")) {
+            sensors_body_zero();
+            printf(sensors.body_cal ? "body angle is 0 here now\n" : "refused: calibrate first (calbody)\n");
+            if (sensors.body_cal) sensors_body_cal_print();
+        } else if (arg && !strcmp(arg, "stop")) {
+            sensors_body_cal_end(false);
+            printf("calbody: stopped, old calibration kept\n");
+        } else if (arg && !strcmp(arg, "done")) {
+            sensors_body_cal_end(true);
+        } else if (mode != MODE_IDLE) {
+            printf("refused: stop first, then turn the body by hand\n"); // the wheel would fight the hand
+        } else if (!sensors_body_cal_start()) {
+            printf("calbody: the bottom compass (GY-271, J18/J19) is not answering\n");
+        } else {
+            printf("calbody: turn the body slowly by hand, one full turn and a bit, on the stand. It stops by itself "
+                   "(or `calbody done`, `calbody stop`)\n");
+        }
+    } else if (!strcmp(word, "bodycal")) {
+        // bodycal <ax> <ay> <cx> <cy> <w00> <w01> <w11> <sign> <zero>: the numbers of a BODYCAL line, from the station
+        if (!arg) {
+            sensors_body_cal_print();
+        } else {
+            float v[9];
+            int n = 0;
+            v[n++] = strtof(arg, NULL);
+            if (arg2) v[n++] = strtof(arg2, NULL);
+            if (n == 2)
+                for (char *tok; n < 9 && (tok = strtok(NULL, " "));) v[n++] = strtof(tok, NULL);
+            if (n == 9 && sensors_body_cal_load(v)) {
+                printf("bodycal: loaded\n");
+            } else {
+                printf("bodycal: needs the nine numbers of a BODYCAL line\n");
+            }
+        }
     } else if (!strcmp(word, "tele")) {
         int hz = arg2 ? atoi(arg2) : TELEMETRY_HZ;
         if (hz < 1) hz = 1;
@@ -1102,13 +1154,13 @@ static void run_command(char *line) {
         set_value(arg, arg2);
     } else {
         printf("commands: status, point, wheel <rpm>, stop, wings on|off, wing r|l <deg>, clear, log on|off, "
-               "calgyro, beep [ms], set <name> <value>, test [name], tele on [hz]|off, wifi, ping, "
+               "calgyro, calbody [zero|done|stop], bodycal [numbers], beep [ms], set <name> <value>, test [name], tele on [hz]|off, wifi, ping, "
                "mood <idle|search|turn|happy|worried|startled|tired|fault|auto>, screen on [hz]|off\n");
     }
 }
 
 static void read_serial(void) {
-    static char line[48];
+    static char line[128]; // a bodycal line is about 90 characters
     static size_t len = 0;
     int c;
     while ((c = getchar_timeout_us(0)) != PICO_ERROR_TIMEOUT) {
@@ -1213,7 +1265,8 @@ static void tele_line(uint32_t ms) {
     printf("TEL {\"t\":%lu,\"mode\":\"%s\",\"point\":\"%s\",\"motor\":\"%s\",\"fault\":\"%s\","
            "\"sun\":%.2f,\"gyro\":%.4f,\"wheel\":%.0f,\"cmd\":%.0f,\"volts\":%.2f,"
            "\"lux\":[%.0f,%.0f,%.0f],\"wing_uw\":[%.1f,%.1f],\"wing_mv\":[%.2f,%.2f],\"wing_deg\":[%.1f,%.1f],"
-           "\"wing_state\":[\"%s\",\"%s\"],\"vbat\":%.2f,\"body\":%.1f,\"low_battery\":%d,"
+           "\"wing_state\":[\"%s\",\"%s\"],\"vbat\":%.2f,\"body\":%.1f,\"body_cal\":%d,\"body_g\":%.2f,"
+           "\"body_sat\":%d,\"calbody\":%d,\"low_battery\":%d,"
            "\"seen\":{\"gyro\":%d,\"rear\":%d,\"left\":%d,\"right\":%d,\"adc\":%d,\"oled\":%d,\"body\":%d},"
            "\"loop_us\":%lu,\"late\":%lu,\"mood\":\"%s\"}\n",
            (unsigned long)ms, mode_names[mode], point_names[point.state], state_names[motor.state],
@@ -1222,7 +1275,7 @@ static void tele_line(uint32_t ms) {
            sensors.lux_rear, sensors.wing_right_uw, sensors.wing_left_uw, sensors.wing_right_mv, sensors.wing_left_mv,
            wing_right.angle_deg, wing_left.angle_deg, servos_live[0] ? wing_names[wing_right.state] : "limp",
            servos_live[1] ? wing_names[wing_left.state] : "limp", battery_volts(), sensors.body_angle * RAD_TO_DEG,
-           low_battery, sensors.gyro_ok, sensors.rear_ok, motor.left_ok, motor.right_ok, sensors.adc_ok,
+           sensors.body_cal, sensors.body_gauss, sensors.body_saturated, sensors_body_cal_running(), low_battery, sensors.gyro_ok, sensors.rear_ok, motor.left_ok, motor.right_ok, sensors.adc_ok,
            sensors.oled_ok, sensors.body_ok, (unsigned long)motor.worst_tick_us, (unsigned long)motor.overruns,
            eyes_mood_names[current_mood]);
 }
@@ -2083,10 +2136,13 @@ void servo_off(servo_id_t which) {
 <script type="text/plain" id="src_sensors_c">
 #include "sensors.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
+#include "compass.h"
 #include "config.h"
+#include "hardware/adc.h"
 #include "hardware/gpio.h"
 #include "hardware/i2c.h"
 #include "pico/time.h"
@@ -2105,30 +2161,45 @@ void servo_off(servo_id_t which) {
 #define MPU_PWR_MGMT_1 0x6B
 #define MPU_LSB_PER_DPS 131.0f // at +/- 250 deg/s
 
-// ADS1115: one conversion at a time, single-shot, 860 samples/s (1.2 ms each), comparator off. Each control step
-// reads the conversion started on the step before and starts the next channel, so the bus never waits on it.
-#define ADS_RESULT_REG 0x00
-#define ADS_CONFIG_REG 0x01
-#define ADS_START 0x8000
-#define ADS_SINGLE 0x0100
-#define ADS_860SPS 0x00E0
-#define ADS_NO_COMP 0x0003
-#define ADS_MUX(ch) ((uint16_t)((4 + (ch)) << 12)) // single-ended, against GND
-#define ADS_BATTERY_CH 0
-#define ADS_WING_RIGHT_CH 1
-#define ADS_WING_LEFT_CH 3
-// Input ranges: PGA code 1 is +/- 4.096 V; 2..5 are 2.048, 1.024, 0.512 and 0.256 V
-#define ADS_BATTERY_PGA 1
-#define ADS_WING_MOST_SENSITIVE 5
-#define ADS_WING_LEAST_SENSITIVE 1 // 4.096 V: two cells in series can pass 2.048 V in bright light
-#define ADS_UP_RANGE 29000   // over this, use the next bigger range
-#define ADS_DOWN_RANGE 7000  // under this, the next smaller range still fits it with room (x2 is 14000)
+// Battery and wings on the Pico's own ADC. 12 bits over 3.3 V, about 0.8 mV a count;
+// each reading averages a burst of samples (2 us each) to beat the ADC's few counts of noise.
+#define ADC_FULL_SCALE_V 3.3f
+#define ADC_COUNTS 4096.0f
+#define ADC_BATTERY_INPUT (PIN_ADC_BATTERY - 26)
+#define ADC_WING_RIGHT_INPUT (PIN_ADC_WING_RIGHT - 26)
+#define ADC_WING_LEFT_INPUT (PIN_ADC_WING_LEFT - 26)
+#define ADC_WING_SAMPLES 32
+#define ADC_BATTERY_SAMPLES 16
+#define ADC_CLIP_COUNTS 4090.0f
 
-// AS5600 (bottom, body angle)
-#define AS5600_STATUS 0x0B
-#define AS5600_RAW_ANGLE 0x0C
-#define AS5600_MAGNET_FOUND 0x20
-#define AS5600_TO_RAD (6.2831853f / 4096.0f)
+// Bottom compass, GY-271. From the datasheets; the QMC5883P has not been tried on a real board yet.
+// QMC5883L: X Y Z little-endian from 0x00, status 0x06 (bit 1 overflow), control 0x09, set/reset period 0x0B
+#define QMC_L_DATA 0x00
+#define QMC_L_CONTROL 0x09
+#define QMC_L_SET_RESET 0x0B
+#define QMC_L_CONTINUOUS_200HZ_8G 0x1D // 512 oversampling, +/- 8 gauss, 200 Hz, continuous
+#define QMC_L_PER_GAUSS 3000.0f
+// HMC5883L: X Z Y (that order) big-endian from 0x03, -4096 on overflow
+#define HMC_CONFIG_A 0x00
+#define HMC_CONFIG_B 0x01
+#define HMC_MODE 0x02
+#define HMC_DATA 0x03
+#define HMC_75HZ 0x18
+#define HMC_8_1G 0xE0
+#define HMC_PER_GAUSS 230.0f
+// QMC5883P: chip id 0x80 at 0x00, X Y Z little-endian from 0x01, status 0x09 (bit 1 overflow)
+#define QMC_P_ID 0x00
+#define QMC_P_DATA 0x01
+#define QMC_P_STATUS 0x09
+#define QMC_P_CONTROL1 0x0A
+#define QMC_P_CONTROL2 0x0B
+#define QMC_P_SIGNS 0x29
+#define QMC_P_PER_GAUSS 3750.0f // at +/- 8 gauss
+#define BODY_FULL_SCALE 32000    // a QMC reading this big has hit the end of its range
+#define BODY_CAL_MAX 3000        // 60 s of readings at 50 a second
+#define BODY_CAL_TURN 6.98f      // 400 degrees: the gyro says the body has gone round once, with room
+#define BODY_CAL_TIMEOUT_US 60000000
+#define BODY_CAL_MAX_GAP 0.6f    // no more than 35 degrees of the circle with no reading in it
 
 #define BH_POWER_ON 0x01
 #define BH_CONTINUOUS_LOW_RES 0x13
@@ -2143,11 +2214,6 @@ static bool write_bytes(uint8_t addr, const uint8_t *b, int n) {
 static bool write8(uint8_t addr, uint8_t reg, uint8_t v) {
     uint8_t b[2] = {reg, v};
     return write_bytes(addr, b, 2);
-}
-
-static bool write16(uint8_t addr, uint8_t reg, uint16_t v) {
-    uint8_t b[3] = {reg, (uint8_t)(v >> 8), (uint8_t)v};
-    return write_bytes(addr, b, 3);
 }
 
 static bool read16(uint8_t addr, uint8_t reg, int16_t *out) {
@@ -2233,18 +2299,190 @@ void sensors_read_rear(void) {
     if (sensors.rear_ok) sensors.lux_rear = (float)((b[0] << 8) | b[1]) * BH_LUX_PER_COUNT;
 }
 
-static bool body_status(void) {
-    uint8_t reg = AS5600_STATUS, st;
-    if (i2c_write_timeout_us(I2C_BUS, ADDR_AS5600_BODY, &reg, 1, true, TIMEOUT_US) != 1) return false;
-    if (i2c_read_timeout_us(I2C_BUS, ADDR_AS5600_BODY, &st, 1, false, TIMEOUT_US) != 1) return false;
-    sensors.body_magnet = (st & AS5600_MAGNET_FOUND) != 0;
+// --- Bottom compass ------------------------------------------------------------------------------------
+
+typedef enum { CHIP_NONE, CHIP_QMC5883L, CHIP_HMC5883L, CHIP_QMC5883P } chip_t;
+static chip_t body_chip = CHIP_NONE;
+static compass_cal_t body_cal;
+static struct {
+    bool running;
+    int n;
+    float gyro_turn; // radians, signed the satellite's way (anticlockwise from above is positive)
+    uint64_t start_us, last_us;
+    int16_t s[BODY_CAL_MAX][3];
+} cal_run;
+
+static float per_gauss(void) {
+    return body_chip == CHIP_HMC5883L ? HMC_PER_GAUSS : body_chip == CHIP_QMC5883P ? QMC_P_PER_GAUSS : QMC_L_PER_GAUSS;
+}
+
+static bool body_setup(void) {
+    uint8_t id[3];
+    body_chip = CHIP_NONE;
+    sensors.body_chip = NULL;
+    sensors.body_addr = 0;
+    if (sensors_read_regs(ADDR_QMC5883P, QMC_P_ID, id, 1)) {
+        body_chip = CHIP_QMC5883P;
+        sensors.body_addr = ADDR_QMC5883P;
+        sensors.body_chip = "QMC5883P";
+        write8(ADDR_QMC5883P, QMC_P_SIGNS, 0x06);    // axis signs, as the datasheet's example
+        write8(ADDR_QMC5883P, QMC_P_CONTROL2, 0x08); // +/- 8 gauss, set and reset on
+        return write8(ADDR_QMC5883P, QMC_P_CONTROL1, 0xCD); // 200 Hz, normal mode
+    }
+    if (sensors_read_regs(ADDR_QMC5883L, QMC_L_CONTROL, id, 1)) {
+        body_chip = CHIP_QMC5883L;
+        sensors.body_addr = ADDR_QMC5883L;
+        sensors.body_chip = "QMC5883L";
+        write8(ADDR_QMC5883L, QMC_L_SET_RESET, 0x01); // the datasheet says always 0x01
+        return write8(ADDR_QMC5883L, QMC_L_CONTROL, QMC_L_CONTINUOUS_200HZ_8G);
+    }
+    if (sensors_read_regs(ADDR_HMC5883L, 0x0A, id, 3)) {
+        body_chip = CHIP_HMC5883L;
+        sensors.body_addr = ADDR_HMC5883L;
+        sensors.body_chip = "HMC5883L";
+        write8(ADDR_HMC5883L, HMC_CONFIG_A, HMC_75HZ);
+        write8(ADDR_HMC5883L, HMC_CONFIG_B, HMC_8_1G);
+        return write8(ADDR_HMC5883L, HMC_MODE, 0x00); // continuous
+    }
+    return false;
+}
+
+// One reading, counts, in the chip's own X Y Z. Sets *over if it hit the end of its range.
+static bool body_reading(int16_t v[3], bool *over) {
+    uint8_t b[7];
+    *over = false;
+    switch (body_chip) {
+    case CHIP_QMC5883L:
+        if (!sensors_read_regs(ADDR_QMC5883L, QMC_L_DATA, b, 7)) return false;
+        for (int k = 0; k < 3; k++) v[k] = (int16_t)(b[2 * k] | (b[2 * k + 1] << 8));
+        *over = (b[6] & 0x02) != 0;
+        break;
+    case CHIP_QMC5883P:
+        if (!sensors_read_regs(ADDR_QMC5883P, QMC_P_DATA, b, 6)) return false;
+        for (int k = 0; k < 3; k++) v[k] = (int16_t)(b[2 * k] | (b[2 * k + 1] << 8));
+        if (sensors_read_regs(ADDR_QMC5883P, QMC_P_STATUS, b + 6, 1)) *over = (b[6] & 0x02) != 0;
+        break;
+    case CHIP_HMC5883L:
+        if (!sensors_read_regs(ADDR_HMC5883L, HMC_DATA, b, 6)) return false;
+        v[0] = (int16_t)((b[0] << 8) | b[1]);
+        v[2] = (int16_t)((b[2] << 8) | b[3]);
+        v[1] = (int16_t)((b[4] << 8) | b[5]);
+        for (int k = 0; k < 3; k++) *over |= v[k] == -4096;
+        break;
+    default:
+        return false;
+    }
+    for (int k = 0; k < 3; k++) *over |= v[k] >= BODY_FULL_SCALE || v[k] <= -BODY_FULL_SCALE;
     return true;
 }
 
+static void cal_finish(void) {
+    cal_run.running = false;
+    int n = cal_run.n;
+    compass_cal_t c = {0};
+    float err = 0;
+    if (!compass_fit((const int16_t(*)[3])cal_run.s, n, &c, &err)) {
+        printf("calbody: failed, %d readings did not make a clean circle%s. Old calibration kept\n", n,
+               sensors.body_saturated ? " (the chip was maxed out: magnet too close)" : "");
+        return;
+    }
+    float gap = compass_biggest_gap(&c, (const int16_t(*)[3])cal_run.s, n);
+    if (gap > BODY_CAL_MAX_GAP) {
+        printf("calbody: failed, %.0f deg of the turn had no readings: turn it a full turn, steadily. Old calibration kept\n",
+               gap * 57.2958f);
+        return;
+    }
+    float turned = compass_turned(&c, (const int16_t(*)[3])cal_run.s, n);
+    if (fabsf(cal_run.gyro_turn) > 3.14f) {
+        c.sign = (turned > 0) == (cal_run.gyro_turn > 0) ? 1.0f : -1.0f;
+    } else {
+        c.sign = 1.0f;
+        printf("calbody: the gyro saw no turn, so the angle's direction is a guess: check it grows anticlockwise\n");
+    }
+    c.zero = compass_raw_angle(&c, cal_run.s[0]);
+    body_cal = c;
+    sensors.body_cal = true;
+    printf("calbody: done, %d readings over %.0f deg, fit within %.1f deg, chip axes %c%c. 0 deg is where it "
+           "started\n", n, fabsf(turned) * 57.2958f, err, "XYZ"[c.ax], "XYZ"[c.ay]);
+    sensors_body_cal_print();
+}
+
 void sensors_read_body(void) {
-    int16_t raw;
-    sensors.body_ok = read16(ADDR_AS5600_BODY, AS5600_RAW_ANGLE, &raw);
-    if (sensors.body_ok) sensors.body_angle = (float)(raw & 0x0FFF) * AS5600_TO_RAD;
+    int16_t v[3];
+    bool over;
+    sensors.body_ok = body_reading(v, &over);
+    if (!sensors.body_ok) return;
+    memcpy(sensors.body_raw, v, sizeof v);
+    sensors.body_saturated = over;
+    float g = per_gauss();
+    sensors.body_gauss = sqrtf((float)v[0] * v[0] + (float)v[1] * v[1] + (float)v[2] * v[2]) / g;
+    if (sensors.body_cal) sensors.body_angle = compass_angle(&body_cal, v);
+
+    if (cal_run.running) {
+        uint64_t now = time_us_64();
+        cal_run.gyro_turn += sensors.gyro * GYRO_SIGN * (float)(now - cal_run.last_us) * 1e-6f;
+        cal_run.last_us = now;
+        if (cal_run.n < BODY_CAL_MAX) memcpy(cal_run.s[cal_run.n++], v, sizeof v);
+        static int last_quarter;
+        int quarter = (int)(fabsf(cal_run.gyro_turn) / 1.5708f);
+        if (cal_run.n == 1) last_quarter = 0;
+        if (quarter > last_quarter) {
+            last_quarter = quarter;
+            printf("calbody: %d deg\n", quarter * 90);
+        }
+        if (fabsf(cal_run.gyro_turn) >= BODY_CAL_TURN || cal_run.n >= BODY_CAL_MAX ||
+            now - cal_run.start_us > BODY_CAL_TIMEOUT_US)
+            cal_finish();
+    }
+}
+
+bool sensors_body_cal_start(void) {
+    if (body_chip == CHIP_NONE && !body_setup()) return false;
+    cal_run.running = true;
+    cal_run.n = 0;
+    cal_run.gyro_turn = 0;
+    cal_run.start_us = cal_run.last_us = time_us_64();
+    return true;
+}
+
+void sensors_body_cal_end(bool use_it) {
+    if (!cal_run.running) return;
+    if (use_it) cal_finish();
+    else cal_run.running = false;
+}
+
+bool sensors_body_cal_running(void) {
+    return cal_run.running;
+}
+
+bool sensors_body_cal_load(const float v[9]) {
+    compass_cal_t c = {.ax = (int)v[0], .ay = (int)v[1], .cx = v[2], .cy = v[3], .w00 = v[4], .w01 = v[5],
+                       .w11 = v[6], .sign = v[7] < 0 ? -1.0f : 1.0f, .zero = v[8], .ok = true};
+    if (c.ax < 0 || c.ax > 2 || c.ay < 0 || c.ay > 2 || c.ax == c.ay) return false;
+    if (!(c.w00 * c.w11 - c.w01 * c.w01 > 0)) return false; // must squash onto a circle, not a line
+    body_cal = c;
+    sensors.body_cal = true;
+    return true;
+}
+
+void sensors_body_cal_print(void) {
+    if (!sensors.body_cal) {
+        printf("BODYCAL none\n");
+        return;
+    }
+    printf("BODYCAL v1 %d %d %.2f %.2f %.6e %.6e %.6e %d %.5f\n", body_cal.ax, body_cal.ay, body_cal.cx, body_cal.cy,
+           body_cal.w00, body_cal.w01, body_cal.w11, body_cal.sign < 0 ? -1 : 1, body_cal.zero);
+}
+
+void sensors_body_zero(void) {
+    if (!sensors.body_cal || !sensors.body_ok) return;
+    body_cal.zero = compass_raw_angle(&body_cal, sensors.body_raw);
+    sensors.body_angle = 0;
+}
+
+bool sensors_body_reinit(void) {
+    sensors.body_ok = body_setup();
+    return sensors.body_ok;
 }
 
 bool sensors_probe(uint8_t addr) {
@@ -2261,89 +2499,45 @@ bool sensors_read_regs(uint8_t addr, uint8_t reg, uint8_t *buf, int n) {
     return i2c_read_timeout_us(I2C_BUS, addr, buf, n, false, TIMEOUT_US) == n;
 }
 
-bool sensors_body_health(uint8_t *status, uint8_t *agc, uint16_t *magnitude) {
-    uint8_t b[3];
-    if (!sensors_read_regs(ADDR_AS5600_BODY, AS5600_STATUS, status, 1)) return false;
-    if (!sensors_read_regs(ADDR_AS5600_BODY, 0x1A, b, 3)) return false; // AGC, then MAGNITUDE high and low
-    *agc = b[0];
-    *magnitude = (uint16_t)(((b[1] & 0x0F) << 8) | b[2]);
-    sensors.body_magnet = (*status & AS5600_MAGNET_FOUND) != 0;
-    return true;
+// Mean of n samples of one ADC input, in counts
+static float adc_mean(unsigned input, int n) {
+    adc_select_input(input);
+    uint32_t sum = 0;
+    for (int i = 0; i < n; i++) sum += adc_read();
+    return (float)sum / (float)n;
 }
 
-static float range_volts(int pga) {
-    return 4.096f / (float)(1 << (pga - 1));
-}
-
-static bool ads_start(int ch, int pga) {
-    uint16_t cfg = ADS_START | ADS_MUX(ch) | (uint16_t)(pga << 9) | ADS_SINGLE | ADS_860SPS | ADS_NO_COMP;
-    return write16(ADDR_ADS, ADS_CONFIG_REG, cfg);
-}
-
-// The round: right wing, left wing, right, left, ... and the battery every tenth slot.
-typedef struct {
-    int ch, pga;
-} ads_job_t;
-
-static int wing_pga[2] = {ADS_WING_MOST_SENSITIVE, ADS_WING_MOST_SENSITIVE}; // [0] right, [1] left
-static ads_job_t pending = {-1, 0};
-static unsigned slot;
-
-static ads_job_t next_job(void) {
-    unsigned k = slot++ % 10;
-    if (k == 9) return (ads_job_t){ADS_BATTERY_CH, ADS_BATTERY_PGA};
-    int side = (int)(k & 1u);
-    return (ads_job_t){side ? ADS_WING_LEFT_CH : ADS_WING_RIGHT_CH, wing_pga[side]};
-}
-
-static void store(ads_job_t job, int16_t raw) {
-    float volts = (float)raw * range_volts(job.pga) / 32768.0f;
-    if (job.ch == ADS_BATTERY_CH) {
-        sensors.battery_ok = true;
-        sensors.vbat = volts * VBAT_DIVIDER;
-        return;
-    }
-    // The 10k guard and the ADS1115's own input load (about 0.7 Mohm on the smallest range) read about 1 % low.
-    // That is the same at every angle, so the tracking does not care.
-    int side = job.ch == ADS_WING_LEFT_CH;
-    if (volts < 0.0f) volts = 0.0f; // a few counts below zero in the dark
+static void store_wing(int side, float counts) {
+    // The 10k guard into the ADC's high input impedance costs nothing measurable
+    float volts = counts * ADC_FULL_SCALE_V / ADC_COUNTS;
     float mv = volts * 1000.0f;
     float uw = volts * volts / WING_LOAD_OHMS * 1e6f;
-    bool clipped = raw >= 32767;
+    bool clipped = counts >= ADC_CLIP_COUNTS;
     if (side) {
         sensors.wing_left_mv = mv, sensors.wing_left_uw = uw, sensors.wing_left_clipped = clipped;
-        sensors.wing_left_range = range_volts(job.pga);
+        sensors.wing_left_range = ADC_FULL_SCALE_V;
     } else {
         sensors.wing_right_mv = mv, sensors.wing_right_uw = uw, sensors.wing_right_clipped = clipped;
-        sensors.wing_right_range = range_volts(job.pga);
+        sensors.wing_right_range = ADC_FULL_SCALE_V;
     }
-    // Pick the range for this wing's next reading
-    int mag = raw < 0 ? -raw : raw;
-    if (mag > ADS_UP_RANGE && wing_pga[side] > ADS_WING_LEAST_SENSITIVE) wing_pga[side]--;
-    else if (mag < ADS_DOWN_RANGE && wing_pga[side] < ADS_WING_MOST_SENSITIVE) wing_pga[side]++;
 }
 
+static unsigned slot;
+
+// Every control step: both wings, and the battery every tenth step. About 150 us.
 void sensors_read_adc(void) {
-    if (pending.ch >= 0) {
-        int16_t raw;
-        sensors.adc_ok = read16(ADDR_ADS, ADS_RESULT_REG, &raw);
-        if (sensors.adc_ok) store(pending, raw);
-        else if (pending.ch == ADS_BATTERY_CH) sensors.battery_ok = false;
-    }
-    pending = next_job();
-    if (!ads_start(pending.ch, pending.pga)) {
-        sensors.adc_ok = false;
-        pending.ch = -1;
+    store_wing(0, adc_mean(ADC_WING_RIGHT_INPUT, ADC_WING_SAMPLES));
+    store_wing(1, adc_mean(ADC_WING_LEFT_INPUT, ADC_WING_SAMPLES));
+    if (slot++ % 10 == 0) {
+        float volts = adc_mean(ADC_BATTERY_INPUT, ADC_BATTERY_SAMPLES) * ADC_FULL_SCALE_V / ADC_COUNTS;
+        sensors.vbat = volts * VBAT_DIVIDER;
+        sensors.battery_ok = true;
     }
 }
 
 void sensors_read_adc_all(void) {
-    // Ten slots cover both wings and the battery; a few rounds let the wing ranges settle
-    for (int i = 0; i < 30; i++) {
-        sensors_read_adc();
-        sleep_ms(2);
-    }
-    sensors_read_adc(); // collect the last one
+    slot = 0; // so this call reads the battery too
+    sensors_read_adc();
 }
 
 void sensors_init(void) {
@@ -2361,12 +2555,22 @@ void sensors_init(void) {
     uint8_t on = BH_POWER_ON, mode = BH_CONTINUOUS_LOW_RES;
     sensors.rear_ok = write_bytes(ADDR_BH_REAR, &on, 1) && write_bytes(ADDR_BH_REAR, &mode, 1);
 
-    sensors.body_ok = body_status();
-    if (sensors.body_ok) sensors_read_body();
+    sensors.body_ok = body_setup();
+#ifdef BODY_CAL_SAVED
+    static const float saved[9] = {BODY_CAL_SAVED};
+    sensors_body_cal_load(saved);
+#endif
+    if (sensors.body_ok) {
+        sleep_ms(15); // the first reading takes a few ms
+        sensors_read_body();
+    }
 
-    sensors.adc_ok = ads_start(ADS_BATTERY_CH, ADS_BATTERY_PGA);
-    pending = sensors.adc_ok ? (ads_job_t){ADS_BATTERY_CH, ADS_BATTERY_PGA} : (ads_job_t){-1, 0};
-    sensors.wing_right_range = sensors.wing_left_range = range_volts(ADS_WING_MOST_SENSITIVE);
+    adc_init();
+    adc_gpio_init(PIN_ADC_BATTERY); // analog: no digital input, no pulls
+    adc_gpio_init(PIN_ADC_WING_RIGHT);
+    adc_gpio_init(PIN_ADC_WING_LEFT);
+    sensors.adc_ok = true; // inside the Pico: nothing to answer or not
+    sensors.wing_right_range = sensors.wing_left_range = ADC_FULL_SCALE_V;
     sensors.oled_ok = oled_init();
 }
 </script>
@@ -2668,17 +2872,23 @@ static void test_i2c(void) {
     static const struct {
         uint8_t addr;
         const char *name;
-    } want[] = {{ADDR_MPU, "MPU-6050"}, {ADDR_ADS, "ADS1115"}, {ADDR_BH_REAR, "rear BH1750 (J6)"},
-                {ADDR_OLED, "OLED (J5)"}, {ADDR_AS5600_BODY, "bottom AS5600 (J18/J19)"}};
+    } want[] = {{ADDR_MPU, "MPU-6050"}, {ADDR_BH_REAR, "rear BH1750 (J6)"},
+                {ADDR_OLED, "OLED (J5)"}};
     for (size_t i = 0; i < sizeof want / sizeof want[0]; i++) {
         char name[24];
         snprintf(name, sizeof name, "i2c0.%02x", want[i].addr);
         if (sensors_probe(want[i].addr)) result(name, "PASS", "%s answers at 0x%02X", want[i].name, want[i].addr);
         else result(name, "FAIL", "%s not answering at 0x%02X: check its 4 wires and 3V3", want[i].name, want[i].addr);
     }
+    // The bottom compass: a GY-271 can carry any of three chips, each at its own address
+    sensors_body_reinit();
+    if (sensors.body_chip)
+        result("i2c0.compass", "PASS", "bottom compass (J18/J19) answers: %s at 0x%02X", sensors.body_chip, sensors.body_addr);
+    else
+        result("i2c0.compass", "FAIL", "bottom compass (GY-271, J18/J19) not answering at 0x0D, 0x1E or 0x2C: check its 4 wires and 3V3");
     // Anything else on the bus is a surprise: a second board at the wrong address, or a short
     for (int a = 0x08; a < 0x78; a++) {
-        bool known = false;
+        bool known = sensors.body_addr && a == sensors.body_addr;
         for (size_t i = 0; i < sizeof want / sizeof want[0]; i++) known |= want[i].addr == a;
         if (!known && sensors_probe((uint8_t)a)) result("i2c0.extra", "WARN", "something unexpected answers at 0x%02X", a);
     }
@@ -2745,7 +2955,7 @@ static void test_imu(void) {
 }
 
 // Two cells in series across 47 ohm stay near 2 V in full sun and far lower under a lamp. Over about 3 V the input is
-// near the ADS1115's 3.6 V limit (the 10k guard limits the current): something other than the cells is on that pin.
+// near the Pico ADC's 3.3 V top (the 10k guard limits the current): something other than the cells is on that pin.
 #define WING_SANE_MV 3000.0f
 
 static void judge_wing(const char *name, const char *pin, float mv, float uw, float range, bool clipped) {
@@ -2760,18 +2970,14 @@ static void judge_wing(const char *name, const char *pin, float mv, float uw, fl
 static void test_adc(const selftest_ctx_t *ctx) {
     (void)ctx;
     sensors_read_adc_all();
-    if (!sensors.adc_ok) {
-        result("adc", "FAIL", "ADS1115 not answering");
-        return;
-    }
-    result("adc", "PASS", "ADS1115 converting");
+    result("adc", "PASS", "Pico ADC: battery GP26, wings GP27 and GP28");
     float v = sensors.battery_ok ? sensors.vbat : 0.0f;
     if (v < VBAT_PRESENT) result("adc.battery", "WARN", "%.2f V: no battery, running on USB (or J1 pin 3 open)", v);
     else if (v < VBAT_CUTOFF) result("adc.battery", "FAIL", "%.2f V: under the %.1f V cutoff, charge it", v, VBAT_CUTOFF);
     else result("adc.battery", "PASS", "%.2f V (%d cells, %.2f V each)", v, BATTERY_CELLS, v / BATTERY_CELLS);
-    judge_wing("adc.wing_right", "A1", sensors.wing_right_mv, sensors.wing_right_uw, sensors.wing_right_range,
+    judge_wing("adc.wing_right", "GP27", sensors.wing_right_mv, sensors.wing_right_uw, sensors.wing_right_range,
                sensors.wing_right_clipped);
-    judge_wing("adc.wing_left", "A3", sensors.wing_left_mv, sensors.wing_left_uw, sensors.wing_left_range,
+    judge_wing("adc.wing_left", "GP28", sensors.wing_left_mv, sensors.wing_left_uw, sensors.wing_left_range,
                sensors.wing_left_clipped);
 }
 
@@ -2801,15 +3007,38 @@ static void test_encoders(void) {
         result("enc.wheel", "FAIL", "wheel AS5600 (J7/J16, I2C1) not answering");
     else
         judge_magnet("enc.wheel", motor.enc_status, motor.enc_agc, motor.enc_magnitude, NAN); // as of start-up or the last `clear`
-    // bottom AS5600 on this core's bus
-    uint8_t st, agc;
-    uint16_t mag;
-    if (!sensors_body_health(&st, &agc, &mag)) {
-        result("enc.body", "FAIL", "bottom AS5600 (J18/J19, I2C0) not answering");
+    // bottom compass (GY-271) on this core's bus: a few readings, to see the field's size and steadiness
+    if (!sensors.body_chip && !sensors_body_reinit()) {
+        result("enc.body", "FAIL", "bottom compass (GY-271, J18/J19, I2C0) not answering");
         return;
     }
-    sensors_read_body();
-    judge_magnet("enc.body", st, agc, mag, sensors.body_angle * RAD_TO_DEG);
+    bool over = false;
+    float lo = 1e9f, hi = 0;
+    int got = 0;
+    for (int i = 0; i < 10; i++) {
+        sensors_read_body();
+        if (sensors.body_ok) {
+            got++;
+            over |= sensors.body_saturated;
+            lo = fminf(lo, sensors.body_gauss);
+            hi = fmaxf(hi, sensors.body_gauss);
+        }
+        wait_ms(20);
+    }
+    char at[40] = ", not calibrated: run calbody";
+    if (sensors.body_cal) snprintf(at, sizeof at, ", angle %.1f deg", sensors.body_angle * RAD_TO_DEG);
+    if (got == 0)
+        result("enc.body", "FAIL", "%s found at start but gives no readings now", sensors.body_chip);
+    else if (over)
+        result("enc.body", "FAIL", "%s maxed out (over 8 gauss): magnet too close, it needs about 18 mm or more",
+               sensors.body_chip);
+    else if (hi < 1.0f)
+        result("enc.body", "WARN", "%s sees only %.2f gauss, about Earth's field: is the magnet in place?%s",
+               sensors.body_chip, hi, at);
+    else if (!sensors.body_cal)
+        result("enc.body", "WARN", "%s sees %.2f gauss%s", sensors.body_chip, hi, at);
+    else
+        result("enc.body", "PASS", "%s sees %.2f gauss (steady to %.2f)%s", sensors.body_chip, hi, hi - lo, at);
 }
 
 static void test_oled(void) {
@@ -3901,10 +4130,11 @@ BEACON_PORT = 4243
 OWN_NETWORK_IP = "192.168.4.1"  # where the satellite sits on its own "PatPat-Sat" network
 HERE = Path(__file__).resolve().parent
 LOGS = HERE / "logs"
+BODY_CAL_FILE = HERE / "body_cal.txt"  # the bottom compass's last calibration, sent back to the satellite on connect
 
 TELE_COLUMNS = ["t", "mode", "point", "motor", "fault", "sun", "gyro", "wheel", "cmd", "volts", "lux_left",
                 "lux_right", "lux_rear", "wing_uw_r", "wing_uw_l", "wing_mv_r", "wing_mv_l", "wing_deg_r",
-                "wing_deg_l", "vbat", "body", "loop_us", "late", "mood"]
+                "wing_deg_l", "vbat", "body", "loop_us", "late", "mood", "body_cal", "body_g"]
 
 
 def stamp():
@@ -4161,6 +4391,7 @@ class Link:
             self.emit("status", {"connected": True, "via": self.port.name})
             self.info(f"connected over {self.port.name}")
             self.send(f"tele on {self.args.hz or (5 if self.args.ble else 10)}")
+            self.send_body_cal()
             self.send("status")
             buf = b""
             try:
@@ -4195,10 +4426,13 @@ class Link:
             row = [t.get("t"), t.get("mode"), t.get("point"), t.get("motor"), t.get("fault"), t.get("sun"),
                    t.get("gyro"), t.get("wheel"), t.get("cmd"), t.get("volts"), *t.get("lux", [None] * 3),
                    *t.get("wing_uw", [None] * 2), *t.get("wing_mv", [None] * 2), *t.get("wing_deg", [None] * 2),
-                   t.get("vbat"), t.get("body"), t.get("loop_us"), t.get("late"), t.get("mood")]
+                   t.get("vbat"), t.get("body"), t.get("loop_us"), t.get("late"), t.get("mood"), t.get("body_cal"),
+                   t.get("body_g")]
             self.csv.write(",".join("" if v is None else str(v) for v in row) + "\n")
             return
         self.log.write(f"{datetime.now().isoformat(timespec='seconds')} < {line}\n")
+        if line.startswith("BODYCAL v1 "):
+            self.save_body_cal(line)
         if line.startswith("TEST "):
             self.handle_test(line)
         self.emit("line", line)
@@ -4223,6 +4457,27 @@ class Link:
             self.state["tests"].append(r)
             self.test_lines.append(r)
             self.emit("test", r)
+
+    def send_body_cal(self):
+        """The satellite forgets its compass calibration at power-off, so give it the last one each time we connect."""
+        try:
+            line = BODY_CAL_FILE.read_text().strip()
+        except OSError:
+            return
+        if line.startswith("BODYCAL v1 "):
+            self.send("bodycal " + line[len("BODYCAL v1 "):])
+
+    def save_body_cal(self, line):
+        if self.port and "127.0.0.1" in self.port.name:  # the pretend satellite: its numbers would mislead the real one
+            self.info("body angle calibration from the pretend satellite, not saved")
+            return
+        try:
+            if BODY_CAL_FILE.exists() and BODY_CAL_FILE.read_text().strip() == line.strip():
+                return
+            BODY_CAL_FILE.write_text(line.strip() + "\n")
+            self.info(f"body angle calibration saved to {BODY_CAL_FILE.relative_to(HERE.parent)}; it is sent back on each connect")
+        except OSError as e:
+            self.info(f"could not save the body angle calibration: {e}")
 
     def save_report(self, summary):
         path = LOGS / f"tests-{stamp()}.md"
@@ -4378,22 +4633,21 @@ BEACON_PORT = 4243
 # (test group, check name, verdict, detail): the same names and wording the firmware's selftest.c prints
 TESTS = [
     ("i2c", "i2c0.68", "PASS", "MPU-6050 answers at 0x68"),
-    ("i2c", "i2c0.48", "PASS", "ADS1115 answers at 0x48"),
     ("i2c", "i2c0.23", "PASS", "rear BH1750 (J6) answers at 0x23"),
     ("i2c", "i2c0.3c", "PASS", "OLED (J5) answers at 0x3C"),
-    ("i2c", "i2c0.36", "PASS", "bottom AS5600 (J18/J19) answers at 0x36"),
+    ("i2c", "i2c0.compass", "PASS", "bottom compass (J18/J19) answers: QMC5883L at 0x0D"),
     ("imu", "imu.id", "PASS", "WHO_AM_I 0x68, a real MPU-6050"),
     ("imu", "imu.int", "PASS", "INT on GP15 follows the gyro's data-ready"),
     ("imu", "imu.gyro", "PASS", "held still: drift 0.04 deg/s, noise 0.031 deg/s"),
-    ("adc", "adc", "PASS", "ADS1115 converting"),
+    ("adc", "adc", "PASS", "Pico ADC: battery GP26, wings GP27 and GP28"),
     ("adc", "adc.battery", "PASS", "7.62 V (2 cells, 3.81 V each)"),
-    ("adc", "adc.wing_right", "PASS", "A1 312.00 mV, 2071 uW, range 0.512 V; shine a light on it and run again: should rise"),
-    ("adc", "adc.wing_left", "PASS", "A3 298.00 mV, 1889 uW, range 0.512 V; shine a light on it and run again: should rise"),
+    ("adc", "adc.wing_right", "PASS", "GP27 312.00 mV, 2071 uW, range 3.300 V; shine a light on it and run again: should rise"),
+    ("adc", "adc.wing_left", "PASS", "GP28 298.00 mV, 1889 uW, range 3.300 V; shine a light on it and run again: should rise"),
     ("light", "light.rear", "PASS", "212 lux"),
     ("light", "light.front_right", "PASS", "355 lux"),
     ("light", "light.front_left", "PASS", "340 lux"),
     ("enc", "enc.wheel", "PASS", "magnet good: agc 128 of 255, magnitude 1980"),
-    ("enc", "enc.body", "PASS", "magnet good: agc 121 of 255, magnitude 2040, angle 12.4 deg"),
+    ("enc", "enc.body", "PASS", "QMC5883L sees 3.62 gauss (steady to 0.02), angle 12.4 deg"),
     ("driver", "driver", "PASS", "SimpleFOC powered, nFT high: no fault"),
     ("driver", "driver.motor_core", "PASS", "motor loop worst 41 us of 200, 0 late"),
     ("wifi", "wifi", "PASS", "ground station connected over Wi-Fi"),
@@ -4424,6 +4678,8 @@ class Sat:
         self.mood_override = None
         self.screen_ms = 0
         self.frame = bytes(1024)
+        self.body_cal = 0
+        self.calbody_until = 0.0
         self.eyes = load_eyes()
         threading.Thread(target=self.draw_loop, daemon=True).start()
 
@@ -4467,7 +4723,8 @@ class Sat:
                 "cmd": round(self.target), "volts": 3.1 if self.mode != "idle" else 0,
                 "lux": [round(r(300 + 200 * math.cos(math.radians(sun - 30)))), round(r(300 + 200 * math.cos(math.radians(sun + 30)))), round(r(80))],
                 "wing_uw": [round(r(400), 1), round(r(380), 1)], "wing_mv": [312.0, 298.0],
-                "wing_deg": self.wings[:], "wing_state": ["holding", "holding"], "vbat": 7.62, "body": round(sun, 1),
+                "wing_deg": self.wings[:], "wing_state": ["holding", "holding"], "vbat": 7.62, "body": round(sun % 360, 1),
+                "body_cal": self.body_cal, "body_g": 3.62, "body_sat": 0, "calbody": int(time.time() < self.calbody_until),
                 "low_battery": 0, "seen": {k: 1 for k in ("gyro", "rear", "left", "right", "adc", "oled", "body")},
                 "loop_us": 410, "late": 0, "mood": self.mood()}
 
@@ -4500,6 +4757,24 @@ class Sat:
         elif c == "screen":
             hz = int(w[2]) if len(w) > 2 else 4
             self.screen_ms = 1000 // max(1, min(12, hz)) if len(w) > 1 and w[1] == "on" else 0
+        elif c == "calbody" and len(w) > 1 and w[1] == "zero":
+            out("body angle is 0 here now" if self.body_cal else "refused: calibrate first (calbody)")
+        elif c == "calbody":
+            out("calbody: turn the body slowly by hand, one full turn and a bit, on the stand. It stops by itself "
+                "(or `calbody done`, `calbody stop`)")
+            self.calbody_until = time.time() + 4
+
+            def done():
+                time.sleep(4)
+                for d in (90, 180, 270, 360):
+                    out(f"calbody: {d} deg")
+                self.body_cal = 1
+                out("calbody: done, 212 readings over 402 deg, fit within 0.4 deg, chip axes XY. 0 deg is where it started")
+                out("BODYCAL v1 0 1 152.40 -88.10 1.104000e-04 2.300000e-06 1.098000e-04 1 0.31416")
+            threading.Thread(target=done, daemon=True).start()
+        elif c == "bodycal" and len(w) == 10:
+            self.body_cal = 1
+            out("bodycal: loaded")
         elif c == "ping":
             out(f"pong {self.ms()}")
         elif c == "test":

@@ -102,7 +102,7 @@
         <dt>Actuators</dt><dd>2204 260 KV gimbal motor + SimpleFOC Mini; 2× MG90S servos</dd>
         <dt>Sensors</dt><dd>MPU-6050, 3× BH1750, 2× AS5600, ADS1115</dd>
         <dt>Face</dt><dd>0.96" SSD1306 OLED, LED, buzzer</dd>
-        <dt>Power</dt><dd>3S 1300 mAh LiPo, 5 A fuse, 5 V buck</dd>
+        <dt>Power</dt><dd>2S 2200 mAh LiPo, 5 A fuse, 5 V buck</dd>
         <dt>Links</dt><dd>Bluetooth LE + Wi-Fi to a <a href="#ground">laptop ground station</a></dd>
         <dt>Firmware</dt><dd>C, Pico SDK, {{CODE_LINES}} lines incl. tests</dd>
         <dt>On this page</dt><dd><ol class="toc-mini" style="columns:1"><li><a href="#watch">Demo video</a></li><li><a href="#design">How it works</a> (high level design)</li><li><a href="#try">Try it in your browser</a></li><li><a href="#hardware">The build</a> (hardware)</li><li><a href="#software">The code</a> (software)</li><li><a href="#ground">Ground station</a></li><li><a href="#results">Does it work?</a> (results)</li><li><a href="#conclusions">What we learned</a></li><li><a href="#appendix">Appendices A–E</a></li></ol></dd>
@@ -225,7 +225,7 @@
         <div class="node" id="b-wings" data-links="b-servo b-adc">Solar wings<small>2 × (2 AM-5412 in series) → 47 Ω</small></div>
         <div class="node" id="b-oled" data-links="b-core0">Face<small>SSD1306 OLED · I2C0 0x3C</small></div>
         <div class="node" id="b-led" data-links="b-core0">LED GP8 · buzzer GP14<small>blink idle, solid when locked, beep on fault</small></div>
-        <div class="node" id="b-pwr">Power<small>3S LiPo → 5 A fuse → switch → SimpleFOC; 5 V buck → VSYS (Schottky) + servos</small></div>
+        <div class="node" id="b-pwr">Power<small>2S LiPo → 5 A fuse → switch → SimpleFOC; 5 V buck → VSYS (Schottky) + servos</small></div>
       </div>
     </div>
     <h3>Pointing states</h3>
@@ -348,7 +348,7 @@
     </section>
 
     <section class="panel" id="hw-power"><h2>Power</h2>
-      <div class="flow"><span>3S LiPo 1300 mAh</span><i>→</i><span>XT60</span><i>→</i><span>5 A ATO fuse</span><i>→</i><span>MTS-101 switch</span><i>→</i><span>SimpleFOC VIN</span><i>+</i><span>5 V buck</span><i>→</i><span>1N5817 → Pico VSYS</span><i>+</i><span>servos (470 µF)</span></div>
+      <div class="flow"><span>2S LiPo 2200 mAh</span><i>→</i><span>XT60</span><i>→</i><span>5 A ATO fuse</span><i>→</i><span>MTS-101 switch</span><i>→</i><span>SimpleFOC VIN</span><i>+</i><span>5 V buck</span><i>→</i><span>1N5817 → Pico VSYS</span><i>+</i><span>servos (470 µF)</span></div>
       <p>The power drawer holds the LiPo centred over the spin axis (so the mass stays balanced as it turns), the buck converter in a seat beside it, and the fuse, XT60 and bulk capacitor along the front. The Schottky diode lets the Pico take USB and the buck at the same time without back-feeding. A 100 k / 22 k divider brings the pack voltage into the ADS1115; the firmware cuts the motor under 3.3 V per cell. On the bench we use a 2S pack (<code>BATTERY_CELLS 2</code>); the satellite takes the 3S.</p>
     </section>
 
@@ -396,7 +396,7 @@
         <tr><td>SSD1306 0.96" OLED</td><td>1</td><td>face</td><td><span class="fill">$</span></td></tr>
         <tr><td>MG90S micro servo</td><td>2</td><td>wing tilt</td><td><span class="fill">$</span></td></tr>
         <tr><td>Sanyo AM-5412 cell</td><td>4</td><td>solar wings</td><td>$0 <small>(from the maker club)</small></td></tr>
-        <tr><td>Ovonic 3S 1300 mAh LiPo</td><td>1</td><td>battery</td><td><span class="fill">$</span></td></tr>
+        <tr><td>HRB 2S 2200 mAh LiPo</td><td>1</td><td>battery</td><td><span class="fill">$</span></td></tr>
         <tr><td>DROK 5 V buck converter</td><td>1</td><td>Pico + servos</td><td>$0 <small>(borrowed from a lab)</small></td></tr>
         <tr><td>608-2RS bearing</td><td>2</td><td>turntable (seals removed)</td><td>$0.70 <small>(SHKI 20-pack, $6.99)</small></td></tr>
         <tr><td>Half breadboard 400</td><td>2</td><td>top drawer</td><td><span class="fill">$</span></td></tr>

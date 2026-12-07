@@ -6,7 +6,7 @@ served from the `gh-pages` branch).
 | File | What |
 | --- | --- |
 | `page.html` | The page. Edit this. |
-| `assets/` | Styles (`mac.css` is the ninadrummond.com System 7 design, `patpat.css` adds to it), scripts, pictures |
+| `assets/` | Styles (`mac.css` is the System 7 design, `patpat.css` adds to it), scripts, pictures |
 | `assets/patpat.js` | The interactive parts: the OLED face (a port of `satellite/src/eyes.c`), the pointing simulator (a port of `pointing_step()` from `satellite/src/pointing.c`), the wing tracker (`wings.c`), the sun-sensor and momentum widgets |
 | `assets/logplot.js` | Plots a `log on` CSV pasted into the Results section |
 | `build.py` | Puts the page, the assets and the firmware listings (read from this repo) into one folder |

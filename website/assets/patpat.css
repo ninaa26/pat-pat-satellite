@@ -1,4 +1,4 @@
-/* Pat Pat Satellite: additions on top of mac.css (the ninadrummond.com System 7 design). Same tokens, same rules:
+/* Pat Pat Satellite: additions on top of mac.css (the System 7 design). Same tokens, same rules:
    black 1px outlines, hard 2-3px shadows, striped title bars, label colour as the only accent. */
 .desk{max-width:1180px}
 .menubar .apple{gap:8px; font-weight:600}
@@ -96,7 +96,7 @@ input[type=range]{width:100%; accent-color:#000}
 .evolve li .now{display:block; font-weight:700; margin:2px 0 4px}
 .evolve li time{font:10px var(--mono); background:var(--grey-3); border:1px solid #000; padding:0 4px}
 
-/* ---- side-by-side flip (perfboard) ---- */
+/* ---- side-by-side image flip ---- */
 .flip{position:relative}
 .flip .flip-btns{display:flex; gap:0; margin-bottom:8px}
 .flip .flip-btns button{font:inherit; font-size:.82rem; border:1px solid #000; background:#fff; padding:4px 12px; cursor:pointer; margin-right:-1px}

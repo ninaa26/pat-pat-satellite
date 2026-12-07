@@ -488,19 +488,19 @@ if (too_fast) p->rate_integral *= 1.0f - dt / LET_GO_S;</pre>
     <p>Hover or tap a number to see what that part of the page does. <span class="sim-tag sim">SIMULATED</span> These screenshots were taken against our pretend satellite (<a href="#gs-run">below</a>), so the numbers are made up; the page is the same one we use on the real thing.</p>
     <div class="annot-wrap">
       <figure class="fig annot" id="gs-annot">
-        <img src="ground_station_dashboard.png" alt="The ground station dashboard: a sidebar with link status, a copy of the OLED screen and the parts that answer; a headline saying Pat Pat is facing the light; eight live number cards; charts of the last minute; and buttons for every command" width="1600" height="1089" loading="lazy">
-        <button type="button" class="pin" style="left:8.4%;top:11.7%" data-n="1" aria-describedby="gs-n1">1</button>
-        <button type="button" class="pin" style="left:48%;top:11.5%" data-n="2" aria-describedby="gs-n2">2</button>
-        <button type="button" class="pin" style="left:57%;top:27%" data-n="3" aria-describedby="gs-n3">3</button>
-        <button type="button" class="pin" style="left:8.4%;top:35%" data-n="4" aria-describedby="gs-n4">4</button>
-        <button type="button" class="pin" style="left:45%;top:76%" data-n="5" aria-describedby="gs-n5">5</button>
-        <button type="button" class="pin" style="left:95.5%;top:57%" data-n="6" aria-describedby="gs-n6">6</button>
-        <button type="button" class="pin" style="left:8.4%;top:72%" data-n="7" aria-describedby="gs-n7">7</button>
+        <img src="ground_station_dashboard.png" alt="The ground station dashboard: a sidebar with link status, a copy of the OLED screen and the parts that answer; a headline saying Pat Pat is facing the light; eight live number cards; charts of the last minute; and buttons for every command" width="1600" height="1000" loading="lazy">
+        <button type="button" class="pin" style="left:10.4%;top:14.8%" data-n="1" aria-describedby="gs-n1">1</button>
+        <button type="button" class="pin" style="left:55%;top:11.4%" data-n="2" aria-describedby="gs-n2">2</button>
+        <button type="button" class="pin" style="left:59.2%;top:32.6%" data-n="3" aria-describedby="gs-n3">3</button>
+        <button type="button" class="pin" style="left:10.4%;top:38%" data-n="4" aria-describedby="gs-n4">4</button>
+        <button type="button" class="pin" style="left:46.5%;top:72.6%" data-n="5" aria-describedby="gs-n5">5</button>
+        <button type="button" class="pin" style="left:96%;top:54.8%" data-n="6" aria-describedby="gs-n6">6</button>
+        <button type="button" class="pin" style="left:10.4%;top:73.8%" data-n="7" aria-describedby="gs-n7">7</button>
         <figcaption>Fig. 10. The ground station while Pat Pat faces the lamp with its wings tracking.</figcaption>
       </figure>
       <ol class="annot-key">
         <li id="gs-n1" data-n="1"><b>Link.</b> Connected or not, what the satellite is doing, whether the motor is on, and the battery.</li>
-        <li id="gs-n2" data-n="2"><b>One sentence.</b> The state in plain words, like the face but for people who aren't looking at it: "Pat Pat is facing the light. It is 1.1° off, with the wheel at 23 rpm."</li>
+        <li id="gs-n2" data-n="2"><b>One sentence.</b> The state in plain words, like the face but for people who aren't looking at it: "Pat Pat is facing the light. It is 1.1° off, with the wheel at 24 rpm."</li>
         <li id="gs-n3" data-n="3"><b>Live numbers.</b> Sun error, wheel speed, the true body angle from the encoder under the stand, battery, gyro, the three light sensors, wing power and wing angles, ten times a second.</li>
         <li id="gs-n4" data-n="4"><b>The screen.</b> A pixel-for-pixel copy of the OLED, sent over the radio a few times a second. The mood menu holds one face so you can look at it.</li>
         <li id="gs-n5" data-n="5"><b>The last minute.</b> Sun error and body angle, wheel speed against the speed asked for, light, and wing power, as charts. The same numbers go into a CSV file for the plots in <a href="#results">Results</a>.</li>
@@ -539,7 +539,7 @@ if (too_fast) p->rate_integral *= 1.0f - dt / LET_GO_S;</pre>
     <p>Want to see these lines live? The <a href="#try">simulator</a> prints the telemetry its satellite would send, under the face.</p>
 
     <h3 id="gs-tests">Self-tests from the laptop</h3>
-    <figure class="fig"><a class="zoom" href="ground_station_selftest.png"><img src="ground_station_selftest.png" alt="The Check each part panel: a Check everything button, one button per part, a summary of 21 passed, 0 failed, 3 to look at, and a table of results; beside it the console with the commands sent" width="1400" height="688" loading="lazy"></a><figcaption>Fig. 11. <b>Check everything</b> runs every test that doesn't move anything and fills the table. The console shows each command the buttons sent. <span class="sim-tag sim">SIMULATED</span> pretend satellite.</figcaption></figure>
+    <figure class="fig"><a class="zoom" href="ground_station_selftest.png"><img src="ground_station_selftest.png" alt="The Check each part panel: a Check everything button, one button per part, a summary of 21 passed, 0 failed, 3 to look at, and a table of results; beside it the console with the commands sent" width="1400" height="675" loading="lazy"></a><figcaption>Fig. 11. <b>Check everything</b> runs every test that doesn't move anything and fills the table. The console shows each command the buttons sent. <span class="sim-tag sim">SIMULATED</span> pretend satellite.</figcaption></figure>
     <p>Each result is one of four words. <b>Pass</b>: works. <b>Check</b>: works, but look at the number. <b>Fail</b>: broken. <b>Look</b>: the satellite can't tell (the screen, the LED, the buzzer), so a person watches or listens. Tests that move something, the wings and the wheel, have their own buttons and ask first. Every run is saved as a Markdown table.</p>
 
     <h3 id="gs-logs">Logs</h3>

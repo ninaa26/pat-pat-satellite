@@ -154,3 +154,45 @@ canvas{max-width:100%; height:auto}
 .sim-grid{grid-template-columns:minmax(0,1fr)}
 @media (min-width:900px){.sim-grid{grid-template-columns:minmax(0,1fr) 300px}}
 @media (max-width:720px){.window-body table.numbers{max-width:100%}}
+
+/* webpage touches: rubric name after the friendly title, pull quote, postcards, team */
+.titlebar .title small{font:13px var(--mono); color:#555}
+@media (max-width:600px){.titlebar .title small{display:none}}
+blockquote.pull{margin:0 0 1em; padding:10px 16px; border-left:6px solid var(--label); background:#fff; box-shadow:var(--shadow); border-top:1px solid #000; border-right:1px solid #000; border-bottom:1px solid #000; font:600 1.15rem/1.35 var(--title-font)}
+.postcards{display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:16px; margin-top:16px}
+.postcard{position:relative}
+.postcard img,.postcard .shot{display:block; width:100%; aspect-ratio:4/3; object-fit:cover; object-position:top left; border:1px solid #000; box-shadow:3px 3px 0 #000; background:#fff}
+.postcard .sticker{position:absolute; left:8px; bottom:8px}
+.fill.shot{display:grid; place-items:center; min-height:120px; white-space:normal; padding:10px; box-sizing:border-box}
+.team{display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:16px; margin:12px 0 0}
+.member{display:flex; flex-direction:column; gap:6px; text-align:center}
+.member .shot{aspect-ratio:1; min-height:0}
+
+/* ground station: annotated screenshot */
+.annot-wrap{display:grid; gap:16px}
+@media (min-width:980px){.annot-wrap{grid-template-columns:minmax(0,1.9fr) minmax(0,1fr); align-items:start}}
+.annot{position:relative; margin:0}
+.annot img{display:block; width:100%; height:auto; border:1px solid #000; box-shadow:3px 3px 0 #000}
+.annot .pin{position:absolute; transform:translate(-50%,-50%); width:26px; height:26px; border-radius:50%; border:2px solid #000; background:var(--label); color:#000; font:700 14px/22px var(--title-font); padding:0; cursor:pointer; box-shadow:2px 2px 0 #000; animation:pinpulse 2.4s ease-in-out infinite}
+.annot .pin:hover,.annot .pin.on,.annot .pin:focus-visible{background:#fff; animation:none; outline:none; transform:translate(-50%,-50%) scale(1.15)}
+@keyframes pinpulse{0%,100%{box-shadow:2px 2px 0 #000,0 0 0 0 rgba(0,0,0,.35)}50%{box-shadow:2px 2px 0 #000,0 0 0 7px rgba(0,0,0,0)}}
+@media (prefers-reduced-motion:reduce){.annot .pin{animation:none}}
+.annot-key{margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:6px; font-size:.88rem}
+.annot-key li{border:1px solid #000; background:#fff; padding:6px 8px 6px 38px; position:relative; transition:background .15s}
+.annot-key li::before{content:attr(data-n); position:absolute; left:7px; top:6px; width:20px; height:20px; border-radius:50%; border:1px solid #000; background:var(--label); font:700 12px/20px var(--title-font); text-align:center}
+.annot-key li.on{background:var(--label)}
+.gs-blocks .node small{white-space:normal}
+.wire{display:flex; flex-direction:column; gap:8px; margin:1em 0}
+.wire > div{border:1px solid #000; background:#111; color:#e8e8e8; padding:8px 10px; box-shadow:2px 2px 0 #000; overflow-x:auto}
+.wire code{font:12px/1.4 var(--mono); color:inherit; background:none; white-space:pre-wrap; word-break:break-all}
+.wire small{display:block; color:#aaa; font:11px var(--mono); margin-top:3px}
+.wire .tag{display:inline-block; font:11px var(--mono); background:var(--label); color:#000; padding:0 6px; margin-right:8px; border:1px solid #000}
+pre.cmd{background:#111; color:#e8e8e8; border:1px solid #000; box-shadow:2px 2px 0 #000; padding:10px 12px; font:12.5px/1.5 var(--mono); overflow-x:auto}
+
+/* simulator: what the ground station would receive */
+.feed{background:#111; color:#cfe8c0; border:1px solid #000; font:10.5px/1.35 var(--mono); padding:6px 8px; height:118px; overflow:hidden; white-space:pre; box-shadow:2px 2px 0 #000}
+.feed-label{font:11px var(--mono); color:#555; margin:0}
+.video .fill{color:#000}
+.postcard .fill.shot,.member .fill.shot{background:#fff7d6}
+.team{max-width:620px}
+@media (max-width:600px){.annot .pin{width:20px; height:20px; font-size:11px; line-height:16px}}

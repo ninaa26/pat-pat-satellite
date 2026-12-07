@@ -405,9 +405,17 @@
         $$('#sim-modes li').forEach(function (li) { li.classList.toggle('on', li.dataset.m === P.state); });
         simEyes.mood = mood(nowMs); simEyes.gaze = P.sun.view === 'ahead' ? clamp(P.sun.err / 0.8, -1, 1) : 0;
         $('#sim-mood').textContent = simEyes.mood;
+        if (feed && nowMs - lastTel >= 200) { // a TEL line shaped like main.c's, from the simulated state
+          lastTel = nowMs;
+          var tel = { t: Math.round(nowMs), mode: U.pointing ? 'point' : 'idle', point: P.state.toLowerCase(), sun: +errDeg.toFixed(1),
+            gyro: +B.w.toFixed(3), wheel: Math.round(rpm), cmd: Math.round(P.wheel_cmd * 60 / (2 * Math.PI)), mood: simEyes.mood };
+          feedLines.push('TEL ' + JSON.stringify(tel)); if (feedLines.length > 8) feedLines.shift();
+          feed.textContent = feedLines.join('\n');
+        }
       }
       requestAnimationFrame(frame);
     }
+    var feed = $('#sim-feed'), feedLines = [], lastTel = -1e9;
     window.PatPatSim = { U: U, step: step, state: function () { return { B: B, P: P }; } }; // for testing from the console
     var simVisible = true;
     if ('IntersectionObserver' in window) new IntersectionObserver(function (e) { simVisible = e[0].isIntersecting; }).observe(simCv);
@@ -541,4 +549,21 @@
     }, { rootMargin: '-30% 0px -60% 0px' });
     secs.forEach(function (s) { so.observe(s); });
   }
+})();
+
+// Ground station tour: a numbered pin and its line in the key light up together
+(function () {
+  var pins = document.querySelectorAll('#gs-annot .pin'); if (!pins.length) return;
+  function show(n) {
+    pins.forEach(function (p) { p.classList.toggle('on', p.dataset.n === n); });
+    document.querySelectorAll('.annot-key li').forEach(function (li) { li.classList.toggle('on', li.dataset.n === n); });
+  }
+  pins.forEach(function (p) {
+    p.addEventListener('mouseenter', function () { show(p.dataset.n); });
+    p.addEventListener('focus', function () { show(p.dataset.n); });
+    p.addEventListener('click', function () { show(p.dataset.n); });
+  });
+  document.querySelectorAll('.annot-key li').forEach(function (li) {
+    li.addEventListener('mouseenter', function () { show(li.dataset.n); });
+  });
 })();

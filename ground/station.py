@@ -40,10 +40,11 @@ BEACON_PORT = 4243
 OWN_NETWORK_IP = "192.168.4.1"  # where the satellite sits on its own "PatPat-Sat" network
 HERE = Path(__file__).resolve().parent
 LOGS = HERE / "logs"
+BODY_CAL_FILE = HERE / "body_cal.txt"  # the bottom compass's last calibration, sent back to the satellite on connect
 
 TELE_COLUMNS = ["t", "mode", "point", "motor", "fault", "sun", "gyro", "wheel", "cmd", "volts", "lux_left",
                 "lux_right", "lux_rear", "wing_uw_r", "wing_uw_l", "wing_mv_r", "wing_mv_l", "wing_deg_r",
-                "wing_deg_l", "vbat", "body", "loop_us", "late", "mood"]
+                "wing_deg_l", "vbat", "body", "loop_us", "late", "mood", "body_cal", "body_g"]
 
 
 def stamp():
@@ -300,6 +301,7 @@ class Link:
             self.emit("status", {"connected": True, "via": self.port.name})
             self.info(f"connected over {self.port.name}")
             self.send(f"tele on {self.args.hz or (5 if self.args.ble else 10)}")
+            self.send_body_cal()
             self.send("status")
             buf = b""
             try:
@@ -334,10 +336,13 @@ class Link:
             row = [t.get("t"), t.get("mode"), t.get("point"), t.get("motor"), t.get("fault"), t.get("sun"),
                    t.get("gyro"), t.get("wheel"), t.get("cmd"), t.get("volts"), *t.get("lux", [None] * 3),
                    *t.get("wing_uw", [None] * 2), *t.get("wing_mv", [None] * 2), *t.get("wing_deg", [None] * 2),
-                   t.get("vbat"), t.get("body"), t.get("loop_us"), t.get("late"), t.get("mood")]
+                   t.get("vbat"), t.get("body"), t.get("loop_us"), t.get("late"), t.get("mood"), t.get("body_cal"),
+                   t.get("body_g")]
             self.csv.write(",".join("" if v is None else str(v) for v in row) + "\n")
             return
         self.log.write(f"{datetime.now().isoformat(timespec='seconds')} < {line}\n")
+        if line.startswith("BODYCAL v1 "):
+            self.save_body_cal(line)
         if line.startswith("TEST "):
             self.handle_test(line)
         self.emit("line", line)
@@ -362,6 +367,27 @@ class Link:
             self.state["tests"].append(r)
             self.test_lines.append(r)
             self.emit("test", r)
+
+    def send_body_cal(self):
+        """The satellite forgets its compass calibration at power-off, so give it the last one each time we connect."""
+        try:
+            line = BODY_CAL_FILE.read_text().strip()
+        except OSError:
+            return
+        if line.startswith("BODYCAL v1 "):
+            self.send("bodycal " + line[len("BODYCAL v1 "):])
+
+    def save_body_cal(self, line):
+        if self.port and "127.0.0.1" in self.port.name:  # the pretend satellite: its numbers would mislead the real one
+            self.info("body angle calibration from the pretend satellite, not saved")
+            return
+        try:
+            if BODY_CAL_FILE.exists() and BODY_CAL_FILE.read_text().strip() == line.strip():
+                return
+            BODY_CAL_FILE.write_text(line.strip() + "\n")
+            self.info(f"body angle calibration saved to {BODY_CAL_FILE.relative_to(HERE.parent)}; it is sent back on each connect")
+        except OSError as e:
+            self.info(f"could not save the body angle calibration: {e}")
 
     def save_report(self, summary):
         path = LOGS / f"tests-{stamp()}.md"

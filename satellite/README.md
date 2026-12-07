@@ -13,7 +13,7 @@ and put it in the prompt log. See "Course notes" before handing any of it in.
 | | Core 1, `motor.c` | Core 0, `main.c` |
 | --- | --- | --- |
 | Rate | 5 kHz motor, 1 kHz wheel speed | 100 Hz |
-| Bus | I2C1: wheel AS5600, two front light sensors | I2C0: gyro, rear light, ADS1115 (wings, battery), OLED, bottom AS5600; PWM to the wing servos; LED, buzzer |
+| Bus | I2C1: wheel AS5600, two front light sensors | I2C0: gyro, rear light, ADS1115 (wings, battery), OLED, bottom compass (GY-271); PWM to the wing servos; LED, buzzer |
 | Job | Keep the wheel at the speed asked for | Work out what speed to ask for |
 
 They are on separate cores because a bus can only be used by one core at a time, and the motor must never
@@ -40,9 +40,16 @@ wait for the OLED.
   back with a smaller step. It ends up rocking a few degrees round the peak, which costs under 0.5 % of the
   power. Below `WING_DARK_UW` it holds still, and sweeps again when light comes back. The servos (GP12 right,
   GP13 left, 50 Hz) stay limp until told an angle, so the wings do not jump at power-on.
-- **Body angle** (bottom AS5600, I2C0, read every 20 ms). It sits in the bottom of the frame over a magnet on
-  the stand's fixed axle, so it gives the satellite's true angle on the stand. Both AS5600s are 0x36, which is
-  why this one is on the other bus. `status` and the log show it; the pointing does not use it yet.
+- **Body angle** (bottom compass, a GY-271 on I2C0, read every 20 ms). It replaced the lost bottom AS5600 on
+  2026-12-07, on the same J18/J19 wires (VCC, GND, SCL, SDA; DRDY unused). It rides in the bottom of the frame and
+  reads the field of the magnet on the stand's fixed axle, so it gives the satellite's angle on the stand. A
+  GY-271 carries a QMC5883L (0x0D), HMC5883L (0x1E) or QMC5883P (0x2C); the firmware uses whichever answers, at
+  +/- 8 gauss. The magnet must be far enough away not to max it out (the Ø4.26 x 2.11 mm one: about 18 mm).
+  It needs a calibration: `calbody`, then turn the body slowly by hand a full turn and a bit. It fits an ellipse
+  to the readings (src/compass.c), which cancels Earth's field, the steel nearby and the chip's tilt, and takes
+  the direction from the gyro. The numbers are lost at power-off: the ground station keeps the last `BODYCAL`
+  line and sends it back each time it connects, or paste them into `BODY_CAL_SAVED` in config.h. `status` and
+  the log show the angle; the pointing does not use it.
 - **LED and buzzer.** The status LED (GP8) blinks slowly when idle, fast on a fault or low battery, and stays
   on while locked on the sun. The buzzer (GP14) beeps at start, on a motor fault and when the battery runs
   low; `beep [ms]` sounds it by hand. If it beeps all the time and goes quiet on a beep, set `BUZZER_ON` to 0.
@@ -56,7 +63,7 @@ stalled, main loop stopped, battery under 3.3 V per cell.
 
 | Pico pin | GPIO | To |
 | --- | --- | --- |
-| 1, 2 | GP0, GP1 | I2C0 SDA, SCL: MPU-6050, ADS1115, rear BH1750 (J6), OLED (J5), bottom AS5600 (J18) |
+| 1, 2 | GP0, GP1 | I2C0 SDA, SCL: MPU-6050, ADS1115, rear BH1750 (J6), OLED (J5), bottom compass GY-271 (J18/J19) |
 | 4-7, 9 | GP2-GP6 | SimpleFOC IN1, IN2, IN3, EN, nFT |
 | 11 | GP8 | Status LED (D2, 330 Ω) |
 | 14, 15 | GP10, GP11 | I2C1 SDA, SCL: wheel AS5600 (J7), front BH1750s (J8 right 0x23, J15 left 0x5C) |
@@ -98,6 +105,9 @@ Any serial monitor over USB, for example `screen /dev/tty.usbmodem* 115200`.
 | `clear` | Clears a fault |
 | `log on` / `log off` | CSV at 10 Hz, for plots |
 | `calgyro` | Measures gyro drift again, keep it still |
+| `calbody` | Calibrates the body angle: stop first, then turn the body a full turn and a bit by hand. `calbody done` / `calbody stop` end it early |
+| `calbody zero` | The body's angle here becomes 0 |
+| `bodycal` / `bodycal <9 numbers>` | Prints / loads a calibration (the ground station sends it on connect) |
 | `set kp_angle 2` | Changes a number until power-off. `set` alone lists them |
 | `beep 200` | Buzzer on for 200 ms |
 | `test` / `test all` / `test imu` | Self-tests (below). `test` alone lists them |
@@ -161,11 +171,11 @@ side they look toward grows a little. `test/run.sh` draws every mood into `build
 
 | Test | Checks |
 | --- | --- |
-| `i2c` | Who answers on I2C0: MPU-6050 0x68, ADS1115 0x48, rear BH1750 0x23, OLED 0x3C, bottom AS5600 0x36 |
+| `i2c` | Who answers on I2C0: MPU-6050 0x68, ADS1115 0x48, rear BH1750 0x23, OLED 0x3C, bottom compass (0x0D, 0x1E or 0x2C) |
 | `imu` | WHO_AM_I, the INT wire to GP15, then gyro drift and noise over 100 samples, kept still |
 | `adc` | Battery voltage and both wings through the ADS1115 (over 3 V on a wing is flagged: two cells in series stay near 2 V) |
 | `light` | All three BH1750s read and are in range |
-| `enc` | Wheel and bottom AS5600s: magnet found, not too weak or strong |
+| `enc` | Wheel AS5600: magnet found, not too weak or strong. Bottom compass: not maxed out, more than Earth's field, calibrated |
 | `driver` | SimpleFOC nFT line and the motor loop's timing |
 | `wifi` | Wi-Fi up, and Bluetooth advertising or connected |
 | `oled`, `led`, `buzzer` | Shows white then a checkerboard, blinks 3 times, beeps 3 times (LOOK) |

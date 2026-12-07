@@ -47,7 +47,10 @@ the station still tries 192.168.4.1.
 
 ## The page
 
-- **Commands:** point, stop, wheel rpm, wings track or limp, each wing's angle, beep, gyro calibration, clear fault.
+- **Commands:** point, stop, wheel rpm, wings track or limp, each wing's angle, beep, gyro calibration, body angle
+  calibration (*Calibrate body angle*, then turn the body a full turn by hand) and zero, clear fault. The station
+  saves the last body angle calibration in `ground/body_cal.txt` and sends it back each time it connects, since
+  the satellite forgets it at power-off.
 - **Self-test:** *Check everything* runs every check that doesn't move anything. Each part has its own button too.
   *Wings (moves)* and *Wheel (spins)* ask first. Results show as PASS, FAIL, WARN (works, but check) or LOOK (watch
   or listen: the OLED, LED and buzzer).
@@ -89,7 +92,8 @@ satellite notifies on TX (…0003), advertising as "PatPat".
 
 - `TEL {json}`: telemetry, after `tele on <hz>`. Keys: `t` (ms), `mode`, `point`, `motor`, `fault`, `sun` (°),
   `gyro` (rad/s), `wheel` and `cmd` (rpm), `volts`, `lux` [left, right, rear], `wing_uw`, `wing_mv`, `wing_deg`,
-  `wing_state` [right, left], `vbat`, `body` (°), `low_battery`, `seen` {part: 0|1}, `loop_us`, `late`, `mood`.
+  `wing_state` [right, left], `vbat`, `body` (°), `body_cal` (0|1), `body_g` (gauss), `body_sat` (0|1),
+  `calbody` (0|1, calibrating), `low_battery`, `seen` {part: 0|1}, `loop_us`, `late`, `mood`.
 - `TEST BEGIN <which>`, then `TEST <name> <PASS|FAIL|WARN|LOOK> <detail>` per check, then
   `TEST END pass=N fail=N warn=N look=N`.
 - `EYES <base64>`: the OLED's 1024-byte frame (8 pages of 128 columns, one bit per pixel, bit 0 at the top), after

@@ -11,6 +11,7 @@ add_executable(satellite
     src/motor.c
     src/sensors.c
     src/foc_math.c
+    src/compass.c
     src/pointing.c
     src/eyes.c
     src/servos.c

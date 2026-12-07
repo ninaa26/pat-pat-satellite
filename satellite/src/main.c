@@ -121,8 +121,15 @@ static void print_status(void) {
            sensors.gyro * GYRO_SIGN, motor.speed * RAD_TO_RPM, motor.target * RAD_TO_RPM);
     printf("light left %.0f right %.0f rear %.0f lux\n", motor.lux_left, motor.lux_right, sensors.lux_rear);
     printf("battery %.2f V\n", battery_volts());
-    printf("body angle %.1f deg on the stand, bottom encoder %s\n", sensors.body_angle * RAD_TO_DEG,
-           !sensors.body_ok ? "not answering" : sensors.body_magnet ? "sees the magnet" : "answers, no magnet");
+    char body[24] = "not calibrated (calbody)";
+    if (sensors.body_cal) snprintf(body, sizeof body, "%.1f deg", sensors.body_angle * RAD_TO_DEG);
+    if (!sensors.body_ok)
+        printf("body angle: bottom compass (GY-271, J18/J19) not answering\n");
+    else
+        printf("body angle %s on the stand; bottom compass %s at 0x%02X sees %.2f gauss%s%s\n", body,
+               sensors.body_chip, sensors.body_addr, sensors.body_gauss,
+               sensors.body_saturated ? ", MAXED OUT (magnet too close)" : "",
+               sensors_body_cal_running() ? ", calibrating: keep turning" : "");
     printf("wing right %.2f mV (%.0f uW) at %.0f deg, %s, range %.3f V%s\n", sensors.wing_right_mv,
            sensors.wing_right_uw, wing_right.angle_deg, servos_live[0] ? wing_names[wing_right.state] : "limp",
            sensors.wing_right_range, sensors.wing_right_clipped ? ", CLIPPED" : "");
@@ -217,6 +224,41 @@ static void run_command(char *line) {
             sensors_calibrate_gyro();
             printf("gyro bias %.4f rad/s\n", sensors.gyro_bias);
         }
+    } else if (!strcmp(word, "calbody")) {
+        if (arg && !strcmp(arg, "zero")) {
+            sensors_body_zero();
+            printf(sensors.body_cal ? "body angle is 0 here now\n" : "refused: calibrate first (calbody)\n");
+            if (sensors.body_cal) sensors_body_cal_print();
+        } else if (arg && !strcmp(arg, "stop")) {
+            sensors_body_cal_end(false);
+            printf("calbody: stopped, old calibration kept\n");
+        } else if (arg && !strcmp(arg, "done")) {
+            sensors_body_cal_end(true);
+        } else if (mode != MODE_IDLE) {
+            printf("refused: stop first, then turn the body by hand\n"); // the wheel would fight the hand
+        } else if (!sensors_body_cal_start()) {
+            printf("calbody: the bottom compass (GY-271, J18/J19) is not answering\n");
+        } else {
+            printf("calbody: turn the body slowly by hand, one full turn and a bit, on the stand. It stops by itself "
+                   "(or `calbody done`, `calbody stop`)\n");
+        }
+    } else if (!strcmp(word, "bodycal")) {
+        // bodycal <ax> <ay> <cx> <cy> <w00> <w01> <w11> <sign> <zero>: the numbers of a BODYCAL line, from the station
+        if (!arg) {
+            sensors_body_cal_print();
+        } else {
+            float v[9];
+            int n = 0;
+            v[n++] = strtof(arg, NULL);
+            if (arg2) v[n++] = strtof(arg2, NULL);
+            if (n == 2)
+                for (char *tok; n < 9 && (tok = strtok(NULL, " "));) v[n++] = strtof(tok, NULL);
+            if (n == 9 && sensors_body_cal_load(v)) {
+                printf("bodycal: loaded\n");
+            } else {
+                printf("bodycal: needs the nine numbers of a BODYCAL line\n");
+            }
+        }
     } else if (!strcmp(word, "tele")) {
         int hz = arg2 ? atoi(arg2) : TELEMETRY_HZ;
         if (hz < 1) hz = 1;
@@ -250,13 +292,13 @@ static void run_command(char *line) {
         set_value(arg, arg2);
     } else {
         printf("commands: status, point, wheel <rpm>, stop, wings on|off, wing r|l <deg>, clear, log on|off, "
-               "calgyro, beep [ms], set <name> <value>, test [name], tele on [hz]|off, wifi, ping, "
+               "calgyro, calbody [zero|done|stop], bodycal [numbers], beep [ms], set <name> <value>, test [name], tele on [hz]|off, wifi, ping, "
                "mood <idle|search|turn|happy|worried|startled|tired|fault|auto>, screen on [hz]|off\n");
     }
 }
 
 static void read_serial(void) {
-    static char line[48];
+    static char line[128]; // a bodycal line is about 90 characters
     static size_t len = 0;
     int c;
     while ((c = getchar_timeout_us(0)) != PICO_ERROR_TIMEOUT) {
@@ -361,7 +403,8 @@ static void tele_line(uint32_t ms) {
     printf("TEL {\"t\":%lu,\"mode\":\"%s\",\"point\":\"%s\",\"motor\":\"%s\",\"fault\":\"%s\","
            "\"sun\":%.2f,\"gyro\":%.4f,\"wheel\":%.0f,\"cmd\":%.0f,\"volts\":%.2f,"
            "\"lux\":[%.0f,%.0f,%.0f],\"wing_uw\":[%.1f,%.1f],\"wing_mv\":[%.2f,%.2f],\"wing_deg\":[%.1f,%.1f],"
-           "\"wing_state\":[\"%s\",\"%s\"],\"vbat\":%.2f,\"body\":%.1f,\"low_battery\":%d,"
+           "\"wing_state\":[\"%s\",\"%s\"],\"vbat\":%.2f,\"body\":%.1f,\"body_cal\":%d,\"body_g\":%.2f,"
+           "\"body_sat\":%d,\"calbody\":%d,\"low_battery\":%d,"
            "\"seen\":{\"gyro\":%d,\"rear\":%d,\"left\":%d,\"right\":%d,\"adc\":%d,\"oled\":%d,\"body\":%d},"
            "\"loop_us\":%lu,\"late\":%lu,\"mood\":\"%s\"}\n",
            (unsigned long)ms, mode_names[mode], point_names[point.state], state_names[motor.state],
@@ -370,7 +413,7 @@ static void tele_line(uint32_t ms) {
            sensors.lux_rear, sensors.wing_right_uw, sensors.wing_left_uw, sensors.wing_right_mv, sensors.wing_left_mv,
            wing_right.angle_deg, wing_left.angle_deg, servos_live[0] ? wing_names[wing_right.state] : "limp",
            servos_live[1] ? wing_names[wing_left.state] : "limp", battery_volts(), sensors.body_angle * RAD_TO_DEG,
-           low_battery, sensors.gyro_ok, sensors.rear_ok, motor.left_ok, motor.right_ok, sensors.adc_ok,
+           sensors.body_cal, sensors.body_gauss, sensors.body_saturated, sensors_body_cal_running(), low_battery, sensors.gyro_ok, sensors.rear_ok, motor.left_ok, motor.right_ok, sensors.adc_ok,
            sensors.oled_ok, sensors.body_ok, (unsigned long)motor.worst_tick_us, (unsigned long)motor.overruns,
            eyes_mood_names[current_mood]);
 }

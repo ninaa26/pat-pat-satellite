@@ -45,7 +45,7 @@ TESTS = [
     ("i2c", "i2c0.48", "PASS", "ADS1115 answers at 0x48"),
     ("i2c", "i2c0.23", "PASS", "rear BH1750 (J6) answers at 0x23"),
     ("i2c", "i2c0.3c", "PASS", "OLED (J5) answers at 0x3C"),
-    ("i2c", "i2c0.36", "PASS", "bottom AS5600 (J18/J19) answers at 0x36"),
+    ("i2c", "i2c0.compass", "PASS", "bottom compass (J18/J19) answers: QMC5883L at 0x0D"),
     ("imu", "imu.id", "PASS", "WHO_AM_I 0x68, a real MPU-6050"),
     ("imu", "imu.int", "PASS", "INT on GP15 follows the gyro's data-ready"),
     ("imu", "imu.gyro", "PASS", "held still: drift 0.04 deg/s, noise 0.031 deg/s"),
@@ -57,7 +57,7 @@ TESTS = [
     ("light", "light.front_right", "PASS", "355 lux"),
     ("light", "light.front_left", "PASS", "340 lux"),
     ("enc", "enc.wheel", "PASS", "magnet good: agc 128 of 255, magnitude 1980"),
-    ("enc", "enc.body", "PASS", "magnet good: agc 121 of 255, magnitude 2040, angle 12.4 deg"),
+    ("enc", "enc.body", "PASS", "QMC5883L sees 3.62 gauss (steady to 0.02), angle 12.4 deg"),
     ("driver", "driver", "PASS", "SimpleFOC powered, nFT high: no fault"),
     ("driver", "driver.motor_core", "PASS", "motor loop worst 41 us of 200, 0 late"),
     ("wifi", "wifi", "PASS", "ground station connected over Wi-Fi"),
@@ -88,6 +88,8 @@ class Sat:
         self.mood_override = None
         self.screen_ms = 0
         self.frame = bytes(1024)
+        self.body_cal = 0
+        self.calbody_until = 0.0
         self.eyes = load_eyes()
         threading.Thread(target=self.draw_loop, daemon=True).start()
 
@@ -131,7 +133,8 @@ class Sat:
                 "cmd": round(self.target), "volts": 3.1 if self.mode != "idle" else 0,
                 "lux": [round(r(300 + 200 * math.cos(math.radians(sun - 30)))), round(r(300 + 200 * math.cos(math.radians(sun + 30)))), round(r(80))],
                 "wing_uw": [round(r(400), 1), round(r(380), 1)], "wing_mv": [312.0, 298.0],
-                "wing_deg": self.wings[:], "wing_state": ["holding", "holding"], "vbat": 7.62, "body": round(sun, 1),
+                "wing_deg": self.wings[:], "wing_state": ["holding", "holding"], "vbat": 7.62, "body": round(sun % 360, 1),
+                "body_cal": self.body_cal, "body_g": 3.62, "body_sat": 0, "calbody": int(time.time() < self.calbody_until),
                 "low_battery": 0, "seen": {k: 1 for k in ("gyro", "rear", "left", "right", "adc", "oled", "body")},
                 "loop_us": 410, "late": 0, "mood": self.mood()}
 
@@ -164,6 +167,24 @@ class Sat:
         elif c == "screen":
             hz = int(w[2]) if len(w) > 2 else 4
             self.screen_ms = 1000 // max(1, min(12, hz)) if len(w) > 1 and w[1] == "on" else 0
+        elif c == "calbody" and len(w) > 1 and w[1] == "zero":
+            out("body angle is 0 here now" if self.body_cal else "refused: calibrate first (calbody)")
+        elif c == "calbody":
+            out("calbody: turn the body slowly by hand, one full turn and a bit, on the stand. It stops by itself "
+                "(or `calbody done`, `calbody stop`)")
+            self.calbody_until = time.time() + 4
+
+            def done():
+                time.sleep(4)
+                for d in (90, 180, 270, 360):
+                    out(f"calbody: {d} deg")
+                self.body_cal = 1
+                out("calbody: done, 212 readings over 402 deg, fit within 0.4 deg, chip axes XY. 0 deg is where it started")
+                out("BODYCAL v1 0 1 152.40 -88.10 1.104000e-04 2.300000e-06 1.098000e-04 1 0.31416")
+            threading.Thread(target=done, daemon=True).start()
+        elif c == "bodycal" and len(w) == 10:
+            self.body_cal = 1
+            out("bodycal: loaded")
         elif c == "ping":
             out(f"pong {self.ms()}")
         elif c == "test":

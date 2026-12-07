@@ -6,3 +6,4 @@ satellite/wifi.local.cmake
 ground/logs/
 __pycache__/
 website/_site/
+ground/body_cal.txt

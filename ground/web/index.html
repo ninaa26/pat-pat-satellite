@@ -204,7 +204,7 @@
       <div class="card stat c3"><p class="label"><span>Wheel</span></p><span class="num" id="cWheel">–</span><span class="unit">rpm</span>
         <p class="caption" id="cCmd">Asked for –</p></div>
       <div class="card stat c3"><p class="label"><span>Body on the stand</span></p><span class="num" id="cBody">–</span><span class="unit">°</span>
-        <p class="caption">From the bottom encoder</p></div>
+        <p class="caption" id="cBodyNote">From the bottom compass</p></div>
       <div class="card stat c3"><p class="label"><span>Battery</span></p><span class="num" id="cBatt">–</span><span class="unit">V</span>
         <p class="caption" id="cBattNote">&nbsp;</p></div>
       <div class="card stat c3"><p class="label"><span>Turning</span></p><span class="num small" id="cGyro">–</span><span class="unit">°/s</span>
@@ -254,6 +254,8 @@
         <div class="row">
           <button class="btn" onclick="cmd('beep 200')">Beep</button>
           <button class="btn" onclick="cmd('calgyro')">Calibrate gyro</button>
+          <button class="btn" onclick="cmd('calbody')" title="Then turn the body by hand, one full turn and a bit, on the stand">Calibrate body angle</button>
+          <button class="btn" onclick="cmd('calbody zero')" title="The body's angle here becomes 0">Body angle here = 0</button>
           <button class="btn" onclick="cmd('clear')">Clear fault</button>
           <button class="btn" onclick="cmd('status')">Status</button>
         </div>
@@ -415,7 +417,13 @@ function tele(t) {
   $('cSun').textContent = f(t.sun, 1);
   $('cWheel').textContent = f(t.wheel);
   $('cCmd').textContent = 'Asked for ' + f(t.cmd) + ' rpm';
-  $('cBody').textContent = f(t.body, 1);
+  $('cBody').textContent = t.body_cal === 0 ? '–' : f(t.body, 1);
+  if (t.body_cal !== undefined)
+    $('cBodyNote').textContent = !t.seen.body ? 'Bottom compass not answering'
+      : t.calbody ? 'Calibrating: turn it a full turn by hand'
+      : t.body_sat ? 'Compass maxed out: magnet too close'
+      : !t.body_cal ? 'Not calibrated: press Calibrate body angle'
+      : 'From the bottom compass, ' + f(t.body_g, 1) + ' gauss';
   const usb = t.vbat < 5;
   $('cBatt').textContent = usb ? '–' : f(t.vbat, 2);
   $('cBattNote').textContent = usb ? 'No battery: running on USB' : t.low_battery ? 'Low: charge it' : 'Fine';
@@ -433,7 +441,7 @@ function tele(t) {
   else badge($('sBatt'), f(t.vbat, 2) + ' V', t.low_battery ? 'crit' : 'ok');
 
   const names = [['gyro', 'Gyro'], ['adc', 'ADC'], ['left', 'Front left light'], ['right', 'Front right light'],
-                 ['rear', 'Rear light'], ['body', 'Bottom encoder'], ['oled', 'Screen']];
+                 ['rear', 'Rear light'], ['body', 'Bottom compass'], ['oled', 'Screen']];
   const wheelOk = !(t.fault === 'no encoder' || t.fault === 'no magnet');
   const item = (ok, n) => `<li><span><span class="dot ${ok ? 'on' : 'off'}"></span>${n}</span><span class="k">${ok ? 'Yes' : 'No'}</span></li>`;
   $('dots').innerHTML = names.map(([k, n]) => item(t.seen[k], n)).join('') + item(wheelOk, 'Wheel encoder');

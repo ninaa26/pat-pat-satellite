@@ -5,7 +5,7 @@
 #pragma once
 
 // --- Pico 2 W pins, matching the top-drawer perfboard (ece-satellite/boards/top-drawer) ----------
-// I2C0 (core 0): MPU-6050, ADS1115, rear BH1750, OLED, bottom AS5600 (body angle on the stand)
+// I2C0 (core 0): MPU-6050, ADS1115, rear BH1750, OLED, bottom compass (GY-271: body angle on the stand)
 #define PIN_SDA0 0
 #define PIN_SCL0 1
 // I2C1 (core 1): wheel AS5600 under the motor, the two front BH1750s
@@ -46,7 +46,11 @@
 #define ADDR_BH_REAR 0x23
 #define ADDR_OLED 0x3C
 #define ADDR_AS5600 0x36      // wheel encoder, on I2C1
-#define ADDR_AS5600_BODY 0x36 // bottom encoder, on I2C0: same chip and address, so it needs the other bus
+// Bottom compass, a GY-271 on I2C0 in place of the lost bottom AS5600 (2026-12-07). GY-271 boards carry one of
+// three chips; the firmware uses whichever answers.
+#define ADDR_QMC5883L 0x0D
+#define ADDR_HMC5883L 0x1E
+#define ADDR_QMC5883P 0x2C
 #define ADDR_BH_FRONT_RIGHT 0x23 // on I2C1
 #define ADDR_BH_FRONT_LEFT 0x5C  // on I2C1
 
@@ -54,6 +58,10 @@
 #define SUN_SIGN 1.0f   // +1 if a torch on the sensor called left reads a positive sun error
 #define GYRO_SIGN 1.0f  // +1 if turning the satellite anticlockwise from above reads positive
 #define WHEEL_SIGN 1.0f // +1 if `wheel 300` spins the wheel anticlockwise from above
+
+// Bottom compass calibration. `calbody` measures it and prints a "BODYCAL ..." line; the ground station keeps that
+// and sends it back each time it connects. To keep it with no station, paste the numbers after "BODYCAL v1" here:
+// #define BODY_CAL_SAVED ax, ay, cx, cy, w00, w01, w11, sign, zero
 
 // --- Motor -----------------------------------------------------------------------------------------
 #define POLE_PAIRS 7       // ASSUMED: 2204 with 14 poles. The startup alignment checks it

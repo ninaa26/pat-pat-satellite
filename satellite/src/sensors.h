@@ -1,14 +1,19 @@
-// The slower sensors on I2C0, plus the OLED and the bottom AS5600. All of it runs on core 0.
+// The slower sensors on I2C0, plus the OLED and the bottom compass. All of it runs on core 0.
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
 
 typedef struct {
     bool gyro_ok, rear_ok, adc_ok, battery_ok, oled_ok, body_ok;
-    // Bottom AS5600: the body's angle against the magnet on the stand's fixed axle, 0..2 pi. Zero is wherever the
-    // magnet happened to be glued; body_magnet says whether the chip sees it at all
+    // Bottom compass (GY-271): the body's angle against the magnet on the stand's fixed axle, 0..2 pi, once
+    // calibrated (`calbody`). Zero is where the body was when calibration started, or where `calbody zero` was.
     float body_angle;
-    bool body_magnet;
+    bool body_cal;          // calibrated: body_angle means something
+    bool body_saturated;    // a reading hit the chip's limit (over about 8 gauss): the magnet is too close
+    float body_gauss;       // field strength the chip sees
+    int16_t body_raw[3];    // last reading, counts
+    const char *body_chip;  // "QMC5883L", "HMC5883L", "QMC5883P", or NULL if nothing answered
+    uint8_t body_addr;
     float gyro;      // rad/s, bias removed, not yet signed for the satellite
     float gyro_bias; // rad/s
     float lux_rear;
@@ -26,12 +31,20 @@ void sensors_init(void);
 void sensors_calibrate_gyro(void); // keep the satellite still for this second
 void sensors_read_gyro(void);      // every control step
 void sensors_read_rear(void);      // about every 20 ms
-void sensors_read_body(void);
-// For the self-tests: is anything answering at this I2C0 address, read registers, and the bottom AS5600's health
+void sensors_read_body(void);      // about every 20 ms, between the rear sensor reads; also runs a calibration
+// Bottom compass calibration: start it, then turn the body at least one full turn on the stand by hand. It ends by
+// itself once the gyro has seen 400 degrees, or after 60 s, or on sensors_body_cal_end(true).
+bool sensors_body_cal_start(void);     // false if the compass is not answering
+void sensors_body_cal_end(bool use_it); // finish now and fit (true), or throw it away (false)
+bool sensors_body_cal_running(void);
+bool sensors_body_cal_load(const float v[9]); // the nine numbers of a BODYCAL line
+void sensors_body_cal_print(void);     // "BODYCAL v1 ..." or "BODYCAL none"
+void sensors_body_zero(void);          // the body's angle here becomes 0
+bool sensors_body_reinit(void);        // look for the chip again and set it up (self-test, after re-plugging)
+// For the self-tests: is anything answering at this I2C0 address, read and write registers
 bool sensors_probe(uint8_t addr);
 bool sensors_read_regs(uint8_t addr, uint8_t reg, uint8_t *buf, int n);
 bool sensors_write_reg(uint8_t addr, uint8_t reg, uint8_t value);
-bool sensors_body_health(uint8_t *status, uint8_t *agc, uint16_t *magnitude);      // about every 20 ms, between the rear sensor reads
 void sensors_read_adc(void);       // every control step: reads one ADS1115 channel and starts the next
 void sensors_read_adc_all(void);   // all three channels now, waiting for each. At start-up
 
